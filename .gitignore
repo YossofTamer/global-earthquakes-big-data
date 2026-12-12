@@ -1,0 +1,5 @@
+Eartquakes-1990-2023.csv 
+*.csv 
+__pycache__/ 
+.ipynb_checkpoints/ 
+*.pyc
