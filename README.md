@@ -8,8 +8,8 @@ An end-to-end Big Data project analyzing **3.44M+ global seismic records** using
 3. **Interactive Dashboard:** Present KPIs, country rankings, a global earthquake/tsunami map, and ML model results in Streamlit.
 
 ## Dataset
-- **Name:** Global Earthquakes (1990–2023) (`Eartquakes-1990-2023.csv`, ~495 MB)
-- **Source:** USGS Earthquake Catalog via Kaggle (*Global Earthquakes 1990–2023*)
+- **Name:** All the Earthquakes Dataset: from 1990–2023 (`Eartquakes-1990-2023.csv`, ~495 MB)
+- **Source:** [Kaggle — All the Earthquakes Dataset (1990–2023)](https://www.kaggle.com/datasets/alessandrolobello/the-ultimate-earthquake-dataset-from-1990-2023) (compiled from the USGS Earthquake Catalog)
 - **Scale:** `3,445,751` raw records → `3,344,713` cleaned earthquake records after deduplication (`16,869` duplicates removed), string normalization, filtering non-earthquake events, and removing sentinel magnitudes (`-9.99`).
 - *Note: `Eartquakes-1990-2023.csv` is excluded from GitHub due to the 100 MB file limit. Pre-aggregated Parquet files are included in `data_processed/` so the dashboard runs immediately after cloning.*
 
@@ -59,4 +59,7 @@ jupyter notebook project.ipynb
 ```
 
 ## Team Members
-- Yossof Tamer *(add remaining team members & student IDs)*
+- Youssef Tamer Hammam — `692400669`
+- Moustafa Ahmed Mohamed Helmy — `692400630`
+- Tahseen M. Shawwa — `692400792`
+- Mohamed Mahmoud Esmaiel — `692400588`

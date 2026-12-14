@@ -1,6 +1,20 @@
 # Global Earthquakes & Tsunami Risk Analysis (1990–2023)
 **Introduction to Big Data — Project Report**
 
+**Team / Group #:** ______________________  
+**Project Title / Idea:** Global Earthquakes & Tsunami Risk Analysis (1990–2023)  
+**Dataset Source:** [All the Earthquakes Dataset: from 1990–2023 (Kaggle / USGS)](https://www.kaggle.com/datasets/alessandrolobello/the-ultimate-earthquake-dataset-from-1990-2023)
+
+| # | Student Name | Student ID |
+|---|---|---|
+| 1 | Youssef Tamer Hammam | 692400669 |
+| 2 | Moustafa Ahmed Mohamed Helmy | 692400630 |
+| 3 | Tahseen M. Shawwa | 692400792 |
+| 4 | Mohamed Mahmoud Esmaiel | 692400588 |
+| 5 | | |
+| 6 | | |
+| 7 | | |
+
 ## 1. Problem Statement
 Earthquakes and earthquake-induced tsunamis cause severe human and economic losses worldwide. Processing more than three decades of global seismic catalogs requires scalable Big Data tooling to clean millions of records, identify geographic hotspots, and predict rare tsunami events. Our project addresses two core objectives:
 1. **Country Seismic Ranking:** Determine which countries experience the highest volume of earthquakes overall and the highest volume of strong earthquakes (`magnitude >= 4.5`).
@@ -8,7 +22,7 @@ Earthquakes and earthquake-induced tsunamis cause severe human and economic loss
 
 ## 2. Dataset & Attribution
 - **File:** `Eartquakes-1990-2023.csv` (~494.8 MB)
-- **Source:** USGS Earthquake Catalog via Kaggle (*Global Earthquakes 1990–2023*)
+- **Source:** [Kaggle — All the Earthquakes Dataset (1990–2023)](https://www.kaggle.com/datasets/alessandrolobello/the-ultimate-earthquake-dataset-from-1990-2023) (USGS Earthquake Catalog)
 - **Scale & Schema:** `3,445,751` raw records across `12` columns (`time`, `place`, `status`, `tsunami`, `significance`, `data_type`, `magnitudo`, `state`, `longitude`, `latitude`, `depth`, `date`), spanning **1990–2023**.
 
 ## 3. Methodology & Data Preprocessing
