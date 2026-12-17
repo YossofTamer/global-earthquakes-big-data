@@ -1,7 +1,7 @@
-import joblib
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
+from sklearn.ensemble import RandomForestClassifier
 import streamlit as st
 
 st.set_page_config(
@@ -57,7 +57,11 @@ def load_data():
 
 @st.cache_resource
 def load_simulator_model():
-    return joblib.load("data_processed/tsunami_rf_model.joblib")
+    train_bal = pd.read_parquet("data_processed/sim_train_bal.parquet")
+    features = ["magnitude", "depth", "latitude", "longitude", "month"]
+    clf = RandomForestClassifier(n_estimators=60, max_depth=8, random_state=42, n_jobs=-1)
+    clf.fit(train_bal[features], train_bal["tsunami"])
+    return clf
 
 
 country_year, map_events, model_results, feature_imp = load_data()
