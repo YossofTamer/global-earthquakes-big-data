@@ -54,10 +54,27 @@ We split `df_clean` into an **80% training set** (`2,675,349` rows) and **20% un
 **Best Model:** **Random Forest** — achieves the highest `AUC-ROC` (`0.9958`), `Accuracy` (`0.9887`), `F1` (`0.9939`), and **more than 2× higher `AUC-PR` (`0.1938`)** with the fewest false alarms (`7,537`).
 
 ## 7. Interactive Dashboard
-Built with **Streamlit + Plotly** ([app.py](file:///x:/FUCK%20OFF/Level%203%20Semester%201/Indtroduction%20to%20Big%20Data/project/app.py)) reading compact Parquet files from `data_processed/`:
+Built with **Streamlit + Plotly** (`app.py`) reading compact Parquet files from `data_processed/`:
 - **Sidebar Filters:** Year range, country multiselect, strong-earthquakes-only (`>= 4.5`) toggle, and tsunami-only map toggle.
 - **KPIs:** Earthquakes, Tsunami Events, Max Magnitude, and Top Country.
 - **3 Interactive Tabs:** Top Countries & Annual Trends, Global Earthquake/Tsunami Map (`scatter_geo`), and Tsunami ML Model Comparison & Feature Importance.
 
-## 8. Conclusion
-PySpark enabled fast, reproducible cleaning, SQL ranking, and MLlib modeling across 3.44M+ seismic records, while Streamlit and Plotly turned those findings into a responsive interactive dashboard.
+## 8. Coastal Population Risk & Disaster Preparedness Recommendations
+Moving beyond binary tsunami prediction (`0` vs `1`), spatial analysis of strong shallow earthquakes (`magnitude >= 4.5`) highlights where seismic hazards intersect with densely populated coastlines:
+- **Highest-Risk Coastal Zones:** Pacific "Ring of Fire" subduction corridors — **Indonesia**, **Japan**, **Philippines**, **Chile**, **Papua New Guinea**, and **Alaska / U.S. West Coast** — where high-magnitude shallow offshore earthquakes frequently generate tsunamis.
+- **Regional Preparedness Priorities (e.g., Mediterranean / Egypt):** While countries such as **Egypt** experience far fewer tsunamis than the Pacific Rim, historical shallow events near the **Gulf of Aqaba** and **Eastern Mediterranean** still warrant targeted coastal early-warning readiness.
+- **Actionable Recommendations:**
+  1. **Prioritize Early-Warning Sirens & Evacuation Routes** in densely populated coastal cities adjacent to shallow subduction trenches (Indonesia, Japan, Chile, Philippines).
+  2. **Enforce Seismic-Resilient Building Codes** for coastal infrastructure and ports in high-frequency `magnitude >= 4.5` zones.
+  3. **Deploy Automated Triage Thresholds:** Trigger immediate coastal watches when offshore earthquakes exceed `magnitude >= 6.5` at shallow depths (`< 70 km`), where our Random Forest model captures **96.2%** of historical tsunamis.
+
+## 9. Future Work (Project Day Roadmap)
+To transition the platform from historical analysis (1990–2023) into a real-time decision-support system for **Project Day**:
+1. **Real-Time USGS Earthquake API Integration:** Connect the dashboard to the live **USGS GeoJSON Feed** (`all_day.geojson` / `all_hour.geojson`) to display:
+   - **Latest Detected Earthquakes** (location, magnitude, depth, and **Last Data Update** timestamp).
+   - **Estimated Tsunami Risk (%)** scored live by our Random Forest model and automated **Risk Alerts**.
+2. **Interactive "What-If" Earthquake Risk Simulator:** Allow users to adjust **Earthquake Magnitude**, **Depth (km)**, and **Epicenter Location (Inland vs. Offshore)** to visualize potential tsunami consequences and risk severity in real time.
+3. **Coastal Population Exposure Layer:** Overlay global coastal population density datasets onto seismic hazard zones to quantify human exposure and rank cities needing urgent disaster preparedness.
+
+## 10. Conclusion
+PySpark enabled fast, reproducible cleaning, SQL ranking, and MLlib modeling across 3.44M+ seismic records, while Streamlit and Plotly turned those findings into a responsive interactive dashboard with clear coastal preparedness recommendations and a roadmap for real-time monitoring.
