@@ -79,7 +79,7 @@ Note: the notebook baseline and the production model use different features, spl
 
 ## 7. Interactive Dashboard
 Built with **Streamlit + Plotly** (`app.py`) reading compact Parquet files from `data_processed/` (no Spark or `.joblib` pickles required at runtime, enabling seamless Streamlit Community Cloud deployment):
-- **Sidebar Controls:** Year range (`1990–2026`), country multiselect, strong-earthquakes-only (`Mw >= 4.5`) toggle, tsunami-only map toggle, live USGS feed window (`Last Hour`, `Last 24 Hours`, `Last 7 Days`), NASA GIBS satellite basemap switcher (`VIIRS True-Color` / `BlueMarble Bathymetry`), and CSV export.
+- **Sidebar Controls:** Year range (`1990–2026`), country multiselect, strong-earthquakes-only (`Mw >= 4.5`) toggle, tsunami-only map toggle, live USGS feed window (`Last Hour`, `Last 24 Hours`, `Last 7 Days`), NASA GIBS satellite basemap switcher (`BlueMarble Bathymetry`, `BlueMarble True-Color`, and `VIIRS Black Marble Earth at Night`), and CSV export.
 - **KPIs & Transparency:** Total Earthquakes, Tsunami Events, Max Magnitude, Top Country, and a collapsible *Data & Methodology* panel documenting target semantics and model calibration.
 - **5 Interactive Tabs:**
   1. **Live USGS & NASA Satellite:** Pulls real-time USGS GeoJSON earthquake feeds, scores each event with the calibrated production model, displays the latest update timestamp and automated risk alerts, and renders events over live NASA GIBS imagery.

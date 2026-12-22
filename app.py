@@ -205,13 +205,17 @@ def fetch_usgs_feed(url: str):
 
 def get_nasa_layers():
     return {
-        "🛰️ NASA True-Color Satellite (VIIRS)": (
-            "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/"
-            "VIIRS_SNPP_CorrectedReflectance_TrueColor/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg"
-        ),
         "🌊 NASA Ocean Bathymetry & Trenches": (
             "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/"
             "BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpg"
+        ),
+        "🛰️ NASA True-Color Satellite": (
+            "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/"
+            "BlueMarble_NextGeneration/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpg"
+        ),
+        "🌃 NASA Earth at Night (Coastal Population)": (
+            "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/"
+            "VIIRS_Black_Marble/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png"
         ),
     }
 
@@ -428,7 +432,7 @@ with tab1:
         )
         show(fig_nasa, 620)
 
-        st.subheader(f"📡 Latest Detected Earthquakes (Scored Live by Calibrated {model_card['winner']})")
+        st.subheader(f"📡 Latest Detected Earthquakes (Scored Live by {model_card['winner']})")
         display_live = live_df.rename(columns={"usgs_tsunami_flag": "USGS Bulletin", "tsunami_risk_pct": "Model Risk (%)"})
         show_cols = ["time_utc", "place", "magnitude", "depth", "Model Risk (%)", "alert_level", "USGS Bulletin"]
         st.dataframe(
@@ -724,7 +728,7 @@ with tab4:
         fig_pin.update_traces(marker=dict(size=16, color="#F43F5E"))
         fig_pin.update_layout(
             map_style="white-bg",
-            map_layers=[{"below": "traces", "sourcetype": "raster", "source": [list(nasa_layers.values())[1]]}],
+            map_layers=[{"below": "traces", "sourcetype": "raster", "source": [nasa_layers["🌊 NASA Ocean Bathymetry & Trenches"]]}],
             margin=dict(l=0, r=0, t=0, b=0),
             paper_bgcolor="rgba(0,0,0,0)",
         )
