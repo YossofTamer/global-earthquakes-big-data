@@ -13,6 +13,7 @@ from tsunami_model import (
     fit_production_model,
     nearest_tsunami_km,
     physics_tsunami_hazard,
+    physics_tsunami_score,
     predict_tsunami_probability,
 )
 
@@ -552,53 +553,68 @@ with tab4:
     )
     prob = float(predict_tsunami_probability(risk_model, risk_tree, X_in)[0]) * 100.0
     phys_tier, phys_reason = physics_tsunami_hazard(mag_in, depth_in, epicenter_type)
+    phys_score = physics_tsunami_score(mag_in, depth_in, epicenter_type)
     phys_color = RED if phys_tier == "CRITICAL" else (AMBER if phys_tier == "WATCH" else GREEN)
 
     with sc2:
-        # Side-by-side comparison: Catalog ML Score vs. Physics-Based Hazard Tier
+        # Side-by-side comparison: Catalog ML Score vs. Physics-Based Hazard Tier & %
         res_ml, res_phys = st.columns(2)
         with res_ml:
             ml_tier = "CRITICAL" if prob >= 25 else ("WATCH" if prob >= 5 else "LOW")
             ml_color = RED if ml_tier == "CRITICAL" else (AMBER if ml_tier == "WATCH" else GREEN)
             alert(
-                f"ML: {ml_tier}",
+                f"ML: {ml_tier} ({prob:.1f}%)",
                 ml_color,
                 f"<b>Catalog ML:</b> P(USGS bulletin) = <b>{prob:.1f}%</b>"
                 + (" (far from Pacific training data)" if dist_km > 500 else ""),
                 pulse=(ml_tier == "CRITICAL"),
             )
+            fig_gauge_ml = go.Figure(
+                go.Indicator(
+                    mode="gauge+number",
+                    value=prob,
+                    number={"suffix": "%", "font": {"size": 36}},
+                    title={"text": "Catalog ML: P(USGS Bulletin)"},
+                    gauge={
+                        "axis": {"range": [0, 100]},
+                        "bar": {"color": ml_color},
+                        "steps": [
+                            {"range": [0, 5], "color": "rgba(16, 185, 129, 0.2)"},
+                            {"range": [5, 25], "color": "rgba(245, 158, 11, 0.2)"},
+                            {"range": [25, 100], "color": "rgba(244, 63, 94, 0.25)"},
+                        ],
+                    },
+                )
+            )
+            fig_gauge_ml.update_layout(height=230, margin=dict(l=16, r=16, t=42, b=6))
+            show(fig_gauge_ml)
+
         with res_phys:
             alert(
-                f"PHYSICS: {phys_tier}",
+                f"PHYSICS: {phys_tier} ({phys_score:.1f}%)",
                 phys_color,
                 f"<b>NOAA/PTWC Rule:</b> {html.escape(phys_reason)}",
                 pulse=(phys_tier == "CRITICAL"),
             )
-
-        fig_gauge = go.Figure(
-            go.Indicator(
-                mode="gauge+number",
-                value=prob,
-                number={"suffix": "%", "font": {"size": 42}},
-                title={"text": "Catalog ML: P(USGS Tsunami Bulletin)"},
-                gauge={
-                    "axis": {"range": [0, 100]},
-                    "bar": {"color": "#F43F5E" if prob >= 25 else ("#F59E0B" if prob >= 5 else "#10B981")},
-                    "steps": [
-                        {"range": [0, 5], "color": "rgba(16, 185, 129, 0.2)"},
-                        {"range": [5, 25], "color": "rgba(245, 158, 11, 0.2)"},
-                        {"range": [25, 100], "color": "rgba(244, 63, 94, 0.25)"},
-                    ],
-                },
+            fig_gauge_phys = go.Figure(
+                go.Indicator(
+                    mode="gauge+number",
+                    value=phys_score,
+                    number={"suffix": "%", "font": {"size": 36}},
+                    title={"text": "Physics Hazard Index (Heuristic)"},
+                    gauge={
+                        "axis": {"range": [0, 100]},
+                        "bar": {"color": phys_color},
+                        "steps": [
+                            {"range": [0, 30], "color": "rgba(16, 185, 129, 0.2)"},
+                            {"range": [30, 70], "color": "rgba(245, 158, 11, 0.2)"},
+                            {"range": [70, 100], "color": "rgba(244, 63, 94, 0.25)"},
+                        ],
+                    },
+                )
             )
-        )
-        fig_gauge.update_layout(
-            height=250,
-            margin=dict(l=20, r=20, t=40, b=10),
-            template="plotly_dark",
-            paper_bgcolor="rgba(0,0,0,0)",
-        )
-        show(fig_gauge)
+            fig_gauge_phys.update_layout(height=230, margin=dict(l=16, r=16, t=42, b=6))
+            show(fig_gauge_phys)
 
         nasa_layers = get_nasa_layers()
         pin_df = pd.DataFrame({"lat": [lat_in], "lon": [lon_in], "label": [f"Simulated M{mag_in:.1f} ({epicenter_type})"]})

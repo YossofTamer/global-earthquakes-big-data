@@ -188,6 +188,21 @@ def classify_epicenter(lat: float, lon: float) -> str:
     return "Inland" if bool(globe.is_land(float(lat), float(lon))) else "Offshore"
 
 
+def physics_tsunami_score(magnitude: float, depth_km: float, epicenter_setting: str) -> float:
+    """Smooth physics-based tsunami hazard index in [0, 100] (heuristic, not an official forecast).
+
+    Combines a logistic magnitude curve (centered near Mw 6.8) with smooth depth attenuation
+    (shallow <70 km retains most energy; deep >200 km drops sharply) and returns ~0 for inland quakes.
+    """
+    if epicenter_setting != "Offshore":
+        return 0.0
+    mag = float(magnitude)
+    dep = max(0.0, float(depth_km))
+    mag_factor = 1.0 / (1.0 + np.exp(-(mag - 6.8) / 0.55))
+    depth_factor = 1.0 / (1.0 + (dep / 85.0) ** 2.2)
+    return round(float(100.0 * mag_factor * depth_factor), 1)
+
+
 def physics_tsunami_hazard(magnitude: float, depth_km: float, epicenter_setting: str) -> tuple[str, str]:
     """NOAA/PTWC-inspired physical tsunami potential check independent of historical basin labels."""
     is_offshore = epicenter_setting == "Offshore"
