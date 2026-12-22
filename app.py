@@ -298,14 +298,13 @@ with st.expander("📘 Data & Methodology: how ML and Physics scoring differ"):
             f"""
 **Catalog ML ({model_card['winner']}, calibrated)**
 - Answers: *how likely is USGS to issue a tsunami information statement?* This is not the chance of a destructive tsunami.
-- Inputs: magnitude, depth, location and distance to the nearest past tsunami-flagged epicentre.
+- Trained on the USGS tsunami-flagged era (`{model_card.get('label_era_start', '2013-02-01')}` onward, removing pre-2013 unflagged rows) using **{len(model_card.get('features', []))} engineered features**: seismic depth/magnitude ratios, coastline & ocean distance (`global-land-mask`), seafloor displacement energy proxy, 3D spherical coordinates, and multi-scale tsunami-corridor density.
 - Alert levels: CRITICAL ≥ 25%, WATCH ≥ 5%, LOW below 5%.
-- Weak far from places with flagged events in its training data, even for huge offshore quakes.
 
 **Physics Hazard Index (heuristic)**
 - Smooth curve: rises with magnitude (midpoint Mw 6.8), falls with depth; 0 for inland epicentres.
 - Badge rule: offshore and shallower than 70 km, CRITICAL from Mw 7.5 and WATCH from Mw 6.5.
-- An index, not a probability, and not an official forecast.
+- Independent physical guardrail (not a probability or official forecast).
 """
         )
     with how2:
@@ -313,9 +312,11 @@ with st.expander("📘 Data & Methodology: how ML and Physics scoring differ"):
             f"**Model sanity checks** (from `model_card.json`)\n\n"
             f"| Event | ML probability | Expected | Status |\n|---|---|---|---|\n{sanity_rows}"
         )
+        n_pass = sum(1 for c in model_card["sanity_checks"] if c["status"] == "PASS")
+        n_tot = len(model_card["sanity_checks"])
         st.caption(
-            "WARN means the model scored well below what the real event should get. "
-            "This is why the physics check is shown beside it."
+            f"{n_pass}/{n_tot} historical & live sanity checks pass. "
+            "The NOAA/PTWC physics check is still shown beside ML as an independent basin-agnostic safeguard."
         )
 
 # --- Tabs ---
@@ -744,8 +745,9 @@ with tab5:
     st.dataframe(model_results, width="stretch", hide_index=True)
     live_metrics = model_card["metrics"][model_card["winner"]]
     st.caption(
-        f"This is the Spark MLlib comparison. Live and What-If scores come from a separate scikit-learn "
-        f"{model_card['winner']} model (AUC-PR {live_metrics['AUC-PR']:.3f} on its own {model_card['n_test_rows']:,}-event test set)."
+        f"This is the Spark MLlib comparison. Live and What-If scores come from the separate 16-feature scikit-learn "
+        f"{model_card['winner']} model (AUC-PR {live_metrics['AUC-PR']:.3f}, Brier skill {live_metrics['Brier skill vs base rate']:.3f} "
+        f"on its {model_card['n_test_rows']:,}-event 2013+ hold-out test set)."
     )
 
     mc1, mc2 = st.columns(2)

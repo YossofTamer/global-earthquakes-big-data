@@ -21,10 +21,10 @@ import pandas as pd
 from sklearn.metrics import average_precision_score, brier_score_loss, roc_auc_score
 from sklearn.model_selection import train_test_split
 
-from tsunami_model import (FEATURES, NEG_STRATA, RAW_COLS, SANITY_EVENTS, SEED,
-                           engineer_features, fit_model, hard_negative_sample,
-                           make_candidates, prepare_training_matrix,
-                           predict_tsunami_probability)
+from tsunami_model import (FEATURES, LABEL_ERA_START, NEG_STRATA, RAW_COLS,
+                           SANITY_EVENTS, SEED, engineer_features, fit_model,
+                           hard_negative_sample, make_candidates,
+                           prepare_training_matrix, predict_tsunami_probability)
 
 EXPECTED_CLEAN_ROWS = 3_344_713          # from the PySpark notebook (main CSV only)
 POST_CUTOFF = pd.Timestamp("2023-07-29", tz="UTC")
@@ -136,14 +136,20 @@ def main():
     pd.set_option("display.width", 160, "display.float_format", lambda v: f"{v:.5f}")
 
     print("[1/5] Loading + cleaning")
-    df = load_full_catalog(args.csv, args.post)
+    df_all = load_full_catalog(args.csv, args.post)
+    era_cut = pd.Timestamp(LABEL_ERA_START, tz="UTC")
+    df = df_all[df_all["ts"] >= era_cut].copy().reset_index(drop=True)
+    n_pre = len(df_all) - len(df)
+    print(f"  labeled-era filter (ts >= {LABEL_ERA_START}): dropped {n_pre:,} pre-2013 rows "
+          f"(0 USGS tsunami flags) -> {len(df):,} rows | tsunami=1: {int(df['tsunami'].sum()):,} "
+          f"({df['tsunami'].mean():.4%})")
 
     print(f"\n[2/5] Split ({args.split}) BEFORE any sampling or feature computation")
     if args.split == "stratified":
         train_df, test_df = train_test_split(df, test_size=0.2, stratify=df["tsunami"], random_state=SEED)
     else:
         yr = df["ts"].dt.year
-        train_df, test_df = df[yr <= 2018], df[yr >= 2019]
+        train_df, test_df = df[yr <= 2021], df[yr >= 2022]
     print(f"  train {len(train_df):,} ({int(train_df['tsunami'].sum())} pos) | "
           f"test {len(test_df):,} ({int(test_df['tsunami'].sum())} pos, prevalence {test_df['tsunami'].mean():.4%})")
 
@@ -167,8 +173,8 @@ def main():
         results[name], fitted[name] = metrics(y_te, p), (m, p)
     res_df = pd.DataFrame(results).T
     print(res_df.to_string())
-    winner = res_df.sort_values(["Brier", "AUC-PR"], ascending=[True, False]).index[0]
-    print(f"\n  Winner (lowest Brier, tie -> AUC-PR): {winner}")
+    winner = res_df.sort_values(["AUC-PR", "Brier"], ascending=[False, True]).index[0]
+    print(f"\n  Winner (highest AUC-PR, tie -> lowest Brier): {winner}")
     model, p_win = fitted[winner]
 
     print("\n  Calibration by magnitude band (mean_pred should ~= observed):")
@@ -191,6 +197,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     train_bal[RAW_COLS + ["label", "sample_weight"]].to_parquet(out / "sim_train_bal.parquet", index=False)
     card = {"winner": winner, "target": "USGS tsunami information statement issued (tsunami==1)",
+            "label_era_start": LABEL_ERA_START,
             "features": FEATURES, "split": args.split,
             "n_train_rows_after_sampling": int(len(train_bal)), "n_test_rows": int(len(test_df)),
             "n_test_positives": int(y_te.sum()),

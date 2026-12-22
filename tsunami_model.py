@@ -5,26 +5,51 @@ Imported by BOTH train_tsunami_model.py (offline) and app.py (Streamlit Cloud), 
 features computed at training time and at serving time are identical (no train/serve skew).
 
 Target semantics: tsunami == 1 means USGS/NOAA issued a tsunami information statement.
-It is NOT "a destructive tsunami happened", so outputs are
-P(tsunami bulletin | magnitude, depth, location) calibrated to catalog base rates.
+USGS ComCat activated the tsunami flag in February 2013 (0 positives exist in 1990-2012),
+so training is restricted to the labeled era (ts >= 2013-02-01 UTC) to prevent pre-2013
+false-negative corruption (e.g., 2004 Sumatra M9.1 and 2011 Tohoku M9.1 labeled 0).
 """
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
 from sklearn.calibration import CalibratedClassifierCV
-from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
+from sklearn.ensemble import (
+    ExtraTreesClassifier,
+    HistGradientBoostingClassifier,
+    RandomForestClassifier,
+)
 from sklearn.model_selection import StratifiedKFold
 from sklearn.neighbors import BallTree
 
 SEED = 42
 EARTH_RADIUS_KM = 6371.0088
 SHALLOW_KM = 70.0
+LABEL_ERA_START = "2013-02-01"
 
 RAW_COLS = ["magnitude", "depth", "latitude", "longitude"]
 FEATURES = [
-    "magnitude", "depth", "latitude", "longitude", "abs_latitude",
-    "is_shallow", "mag_depth_ratio", "mag_sq", "dist_tsunami_zone_km",
+    # Core seismic parameters
+    "magnitude",
+    "depth",
+    "log_depth",
+    "is_shallow",
+    "mag_depth_ratio",
+    # Coastline & ocean proximity (global-land-mask 0.20 deg Coastline BallTree)
+    "is_offshore",
+    "dist_ocean_km",
+    "signed_coast_km",
+    # Physical seafloor-displacement proxies
+    "coastal_mag_eff",
+    "seafloor_energy_proxy",
+    # Antimeridian-safe 3D unit-sphere coordinates
+    "sin_lat",
+    "cos_lat_sin_lon",
+    "cos_lat_cos_lon",
+    # Multi-scale historical tsunami-corridor density (fit on TRAIN positives only)
+    "dist_tsunami_zone_km",
+    "dist_tsunami_5nn_km",
+    "tsunami_neighbors_300km",
 ]
 
 # (low_inclusive, high_exclusive, n_to_keep). n_to_keep=None -> keep 100%.
@@ -44,6 +69,31 @@ SANITY_EVENTS = [
     ("Houston, Alaska M3.7",      3.7, 54.1, 61.55, -149.77, (0.00, 0.10)),
     ("California M2.5",           2.5,  8.0, 36.77, -119.41, (0.00, 0.01)),
 ]
+
+_COAST_TREE: BallTree | None = None
+
+
+def _get_coast_tree() -> BallTree:
+    """Build and cache a global 0.20-degree coastline BallTree (~0.07s, zero external files)."""
+    global _COAST_TREE
+    if _COAST_TREE is None:
+        from global_land_mask import globe
+
+        lats = np.arange(-89.5, 90.0, 0.20)
+        lons = np.arange(-179.8, 180.0, 0.20)
+        la, lo = np.meshgrid(lats, lons, indexing="ij")
+        land_grid = globe.is_land(la, lo)
+        coast_mask = (
+            (land_grid != np.roll(land_grid, 1, axis=0))
+            | (land_grid != np.roll(land_grid, -1, axis=0))
+            | (land_grid != np.roll(land_grid, 1, axis=1))
+            | (land_grid != np.roll(land_grid, -1, axis=1))
+        )
+        _COAST_TREE = BallTree(
+            np.radians(np.column_stack([la[coast_mask], lo[coast_mask]])),
+            metric="haversine",
+        )
+    return _COAST_TREE
 
 
 # ----------------------------------------------------------------------------------------
@@ -104,43 +154,129 @@ def nearest_tsunami_km(tree: BallTree, lat, lon, leave_one_out: bool = False,
 
 def engineer_features(df: pd.DataFrame, tree: BallTree, in_tree: np.ndarray | None = None,
                       self_tol_km: float | None = None) -> pd.DataFrame:
-    """Raw (magnitude, depth, latitude, longitude) -> model features. Index is preserved."""
+    """Raw (magnitude, depth, latitude, longitude) -> 16 engineered model features. Index preserved."""
+    from global_land_mask import globe
+
     out = df[RAW_COLS].astype(float).copy()
     out["depth"] = out["depth"].clip(lower=0.0)
-    out["abs_latitude"] = out["latitude"].abs()
+    out["log_depth"] = np.log1p(out["depth"])
     out["is_shallow"] = (out["depth"] < SHALLOW_KM).astype(int)
     out["mag_depth_ratio"] = out["magnitude"] / (out["depth"] + 10.0)
-    out["mag_sq"] = out["magnitude"] ** 2
 
-    lat, lon = out["latitude"].to_numpy(), out["longitude"].to_numpy()
-    dist = np.empty(len(out))
+    lat = out["latitude"].to_numpy()
+    lon = out["longitude"].to_numpy()
+    lat_r = np.radians(lat)
+    lon_r = np.radians(lon)
+    q = np.column_stack([lat_r, lon_r])
+
+    # Antimeridian-safe 3D spherical coordinates
+    out["sin_lat"] = np.sin(lat_r)
+    out["cos_lat_sin_lon"] = np.cos(lat_r) * np.sin(lon_r)
+    out["cos_lat_cos_lon"] = np.cos(lat_r) * np.cos(lon_r)
+
+    # Coastline & ocean proximity
+    coast_tree = _get_coast_tree()
+    d_coast = coast_tree.query(q, k=1)[0][:, 0] * EARTH_RADIUS_KM
+    is_land = globe.is_land(lat, lon)
+    out["is_offshore"] = (~is_land).astype(int)
+    dist_ocean = np.where(is_land, d_coast, 0.0)
+    out["dist_ocean_km"] = dist_ocean
+    out["signed_coast_km"] = np.where(is_land, d_coast, -d_coast)
+
+    # Physical seafloor displacement proxies (smooth coastal coupling + depth attenuation + slip scaling)
+    ocean_decay = np.exp(-dist_ocean / 45.0)
+    depth_decay = 1.0 / (1.0 + (out["depth"] / 70.0) ** 2.0)
+    out["coastal_mag_eff"] = out["magnitude"] * ocean_decay
+    out["seafloor_energy_proxy"] = ocean_decay * depth_decay * (10.0 ** (0.5 * (out["magnitude"] - 5.5)))
+
+    # Multi-scale tsunami-corridor density (leakage-free via leave-one-out / self_tol_km)
+    n_tree = len(tree.data)
+    k_query = min(6, n_tree)
+    d_all, _ = tree.query(q, k=k_query)
+    d_all = d_all * EARTH_RADIUS_KM
+
     if in_tree is not None:
-        in_tree = np.asarray(in_tree, dtype=bool)
-        if in_tree.any():
-            dist[in_tree] = nearest_tsunami_km(tree, lat[in_tree], lon[in_tree], leave_one_out=True)
-        if (~in_tree).any():
-            dist[~in_tree] = nearest_tsunami_km(tree, lat[~in_tree], lon[~in_tree])
+        mask = np.asarray(in_tree, dtype=bool)
+        d1 = np.where(mask, d_all[:, 1], d_all[:, 0])
+        d5 = np.where(mask, d_all[:, 1:k_query].mean(axis=1), d_all[:, 0:min(5, k_query)].mean(axis=1))
+        cnt = tree.query_radius(q, r=300.0 / EARTH_RADIUS_KM, count_only=True) - mask.astype(int)
+    elif self_tol_km is not None:
+        mask = d_all[:, 0] < self_tol_km
+        d1 = np.where(mask, d_all[:, 1], d_all[:, 0])
+        d5 = np.where(mask, d_all[:, 1:k_query].mean(axis=1), d_all[:, 0:min(5, k_query)].mean(axis=1))
+        cnt = tree.query_radius(q, r=300.0 / EARTH_RADIUS_KM, count_only=True) - mask.astype(int)
     else:
-        dist[:] = nearest_tsunami_km(tree, lat, lon, self_tol_km=self_tol_km)
-    out["dist_tsunami_zone_km"] = dist
+        d1 = d_all[:, 0]
+        d5 = d_all[:, 0:min(5, k_query)].mean(axis=1)
+        cnt = tree.query_radius(q, r=300.0 / EARTH_RADIUS_KM, count_only=True)
+
+    out["dist_tsunami_zone_km"] = d1
+    out["dist_tsunami_5nn_km"] = d5
+    out["tsunami_neighbors_300km"] = np.log1p(np.maximum(cnt, 0))
     return out[FEATURES]
 
 
 # ----------------------------------------------------------------------------------------
-# 3. Candidate models (isotonic-calibrated)
+# 3. Candidate models (isotonic-calibrated, full sample_weight support)
 # ----------------------------------------------------------------------------------------
-def make_candidates(seed: int = SEED) -> dict[str, CalibratedClassifierCV]:
-    cv = lambda: StratifiedKFold(n_splits=3, shuffle=True, random_state=seed)  # noqa: E731  (cv=3, shuffled)
+class CalibratedBlend:
+    """Weighted probability blend of independently isotonic-calibrated classifiers.
+
+    Unlike VotingClassifier wrapped in CalibratedClassifierCV, this passes `sample_weight`
+    to every base classifier AND every calibrator cleanly without warnings or prior drift.
+    """
+
+    def __init__(self, models: list[tuple[object, float]]):
+        self.models = models
+
+    def fit(self, X, y, sample_weight=None):
+        for clf, _ in self.models:
+            clf.fit(X, y, sample_weight=sample_weight)
+        return self
+
+    def predict_proba(self, X) -> np.ndarray:
+        total_w = sum(w for _, w in self.models)
+        p1 = sum((w / total_w) * clf.predict_proba(X)[:, 1] for clf, w in self.models)
+        p1 = np.clip(p1, 0.0, 1.0)
+        return np.column_stack([1.0 - p1, p1])
+
+
+def make_candidates(seed: int = SEED) -> dict[str, object]:
+    cv = lambda: StratifiedKFold(n_splits=3, shuffle=True, random_state=seed)  # noqa: E731
+
+    def _et():
+        return CalibratedClassifierCV(
+            ExtraTreesClassifier(
+                n_estimators=250, min_samples_leaf=3, max_features=0.6,
+                n_jobs=-1, random_state=seed,
+            ),
+            method="isotonic", cv=cv(),
+        )
+
+    def _rf():
+        return CalibratedClassifierCV(
+            RandomForestClassifier(
+                n_estimators=250, min_samples_leaf=3, max_features=0.5,
+                n_jobs=-1, random_state=seed,
+            ),
+            method="isotonic", cv=cv(),
+        )
+
+    def _hgb():
+        return CalibratedClassifierCV(
+            HistGradientBoostingClassifier(
+                max_iter=250, learning_rate=0.05, max_leaf_nodes=31,
+                min_samples_leaf=10, l2_regularization=1.0,
+                early_stopping=False, random_state=seed,
+            ),
+            method="isotonic", cv=cv(),
+        )
+
     return {
-        "RandomForest": CalibratedClassifierCV(
-            RandomForestClassifier(n_estimators=300, min_samples_leaf=3, max_features="sqrt",
-                                   n_jobs=-1, random_state=seed),
-            method="isotonic", cv=cv()),
-        "HistGradientBoosting": CalibratedClassifierCV(
-            HistGradientBoostingClassifier(max_iter=250, learning_rate=0.05, max_leaf_nodes=31,
-                                           l2_regularization=1.0, early_stopping=False,
-                                           random_state=seed),
-            method="isotonic", cv=cv()),
+        "HistGradientBoosting": _hgb(),
+        "RandomForest": _rf(),
+        "ExtraTrees": _et(),
+        "CalibratedEnsemble": CalibratedBlend([(_et(), 0.55), (_rf(), 0.45)]),
     }
 
 

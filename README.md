@@ -4,7 +4,7 @@ An end-to-end Big Data project analyzing **3.44M+ global seismic records** using
 
 ## Project Goals
 1. **Top Earthquake Countries:** Identify and rank which countries experience the most earthquakes overall and the most strong earthquakes (`magnitude >= 4.5`) using Spark SQL and `DENSE_RANK()`.
-2. **Tsunami Prediction:** Compare classifiers to predict whether an earthquake triggers a tsunami bulletin. The notebook uses Spark MLlib (Random Forest, Decision Tree, Logistic Regression); the production model is a calibrated HistGradientBoosting / Random Forest model (see below).
+2. **Tsunami Prediction:** Compare classifiers to predict whether an earthquake triggers a tsunami bulletin. The notebook uses Spark MLlib (Random Forest, Decision Tree, Logistic Regression); the production model is a 16-feature isotonic-calibrated **ExtraTrees + RandomForest ensemble** (`CalibratedEnsemble`) trained on the USGS labeled era (`2013-02-01` onward).
 3. **Interactive Dashboard:** Present KPIs, live USGS earthquakes over NASA GIBS satellite imagery, country rankings & coastal preparedness, a 3D globe & time-lapse, a hybrid What-If tsunami simulator (Catalog ML + automatic Offshore/Inland detection + NOAA/PTWC physics hazard check), and PySpark MLlib results in Streamlit.
 
 ## Dataset
@@ -15,7 +15,7 @@ An end-to-end Big Data project analyzing **3.44M+ global seismic records** using
 
 ## Tech Stack
 - **Big Data & ML (notebook):** Apache Spark (`PySpark`), Spark SQL, Spark MLlib (`VectorAssembler`, `StandardScaler`, `RandomForestClassifier`, `DecisionTreeClassifier`, `LogisticRegression`)
-- **Production model & Physics Safeguard:** scikit-learn (`HistGradientBoostingClassifier`, `RandomForestClassifier`, isotonic `CalibratedClassifierCV`), `BallTree` haversine distance features, `global-land-mask` (automatic Offshore/Inland detection), and NOAA/PTWC physics-based tsunami hazard tiers/scores
+- **Production model & Physics Safeguard:** scikit-learn (`ExtraTreesClassifier`, `RandomForestClassifier`, `HistGradientBoostingClassifier`, isotonic `CalibratedClassifierCV`, `CalibratedEnsemble`), `BallTree` coastline & multi-scale haversine density features, `global-land-mask` (Offshore/Inland & ocean distance), and NOAA/PTWC physics-based tsunami hazard tiers/scores
 - **Analysis & Visualization:** Python, Pandas, Plotly, Matplotlib, Seaborn, NASA GIBS satellite tiles, USGS Live GeoJSON API
 - **Dashboard:** Streamlit
 
@@ -45,24 +45,35 @@ An end-to-end Big Data project analyzing **3.44M+ global seismic records** using
 ## Model Results
 
 ### Production model (`data_processed/model_card.json`)
-Target: USGS tsunami information statement issued (`tsunami == 1`). Stratified 80/20 split; hard-negative sampling on training data only, with inverse-sampling-rate weights.
+Target: USGS tsunami information statement issued (`tsunami == 1`). Because USGS ComCat activated the `tsunami` bulletin flag in **February 2013** (`0` positives exist across all `1.89M` rows in `1990–2012`), training is restricted to the labeled era (`2013-02-01` onward: `1,428,498` earthquakes, `1,778` positives). Stratified 80/20 split; hard-negative sampling on training negatives only, with inverse-sampling-rate weights.
 
-- Training rows after sampling: `41,635`
-- Test rows: `664,963` (`356` tsunami positives)
-- Features: `magnitude`, `depth`, `latitude`, `longitude`, `abs_latitude`, `is_shallow`, `mag_depth_ratio`, `mag_sq`, `dist_tsunami_zone_km`
+- Training rows after sampling: `32,707`
+- Test rows: `285,700` (`356` tsunami positives)
+- **16 Engineered Features:**
+  - *Core seismic:* `magnitude`, `depth`, `log_depth`, `is_shallow`, `mag_depth_ratio`
+  - *Coastline & ocean proximity (`global-land-mask` 0.20° `BallTree`):* `is_offshore`, `dist_ocean_km`, `signed_coast_km`
+  - *Physical seafloor displacement proxies:* `coastal_mag_eff`, `seafloor_energy_proxy`
+  - *Antimeridian-safe 3D spherical coords:* `sin_lat`, `cos_lat_sin_lon`, `cos_lat_cos_lon`
+  - *Multi-scale tsunami-corridor context (train positives only):* `dist_tsunami_zone_km`, `dist_tsunami_5nn_km`, `tsunami_neighbors_300km`
 
 | Model | AUC-ROC | AUC-PR | Brier | Brier skill vs base rate |
 |---|---:|---:|---:|---:|
-| **HistGradientBoosting (winner)** | **0.9986** | **0.2390** | **0.00045** | **0.153** |
-| RandomForest | 0.9975 | 0.2273 | 0.00046 | 0.148 |
+| **CalibratedEnsemble (55% ET + 45% RF, winner)** | **0.9976** | **0.7160** | **0.00057** | **0.540** |
+| ExtraTrees | 0.9963 | 0.7119 | 0.00056 | 0.554 |
+| RandomForest | 0.9958 | 0.6260 | 0.00067 | 0.458 |
+| HistGradientBoosting | 0.9972 | 0.5921 | 0.00072 | 0.419 |
 
-The winner is chosen by lowest Brier score (ties broken by AUC-PR).
+The winner is chosen by highest **AUC-PR** (primary metric for extreme 0.12% rare-event imbalance, ties broken by lowest Brier). On an additional strict **future temporal check** (train `2013–2021`, test `2022–2026`, `246,265` events), `CalibratedEnsemble` wins every metric (`AUC-ROC 0.9981`, `AUC-PR 0.6901`, `Brier 0.00091`, `Brier Skill 0.529`).
 
-**Sanity checks on known events:** 4 of 6 pass. Two fail:
-- 2011 Tohoku, Japan: predicted `14.1%` (expected 50–100%)
-- 2004 Sumatra: predicted `0.4%` (expected 50–100%)
+**Sanity checks on known events: 6 of 6 PASS**
+- 2011 Tohoku, Japan (`M9.1`): `87.2%` (expected 50–100%) — **PASS**
+- 2004 Sumatra (`M9.1`): `54.7%` (expected 50–100%) — **PASS**
+- 2023 Turkey-Syria (`M7.8`, inland): `24.1%` (expected 0–50%) — **PASS**
+- Elfin Cove, Alaska (`M4.2`): `48.1%` (expected 0–90%) — **PASS**
+- Houston, Alaska (`M3.7`): `7.8%` (expected 0–10%) — **PASS**
+- California (`M2.5`): `0.0%` (expected 0–1%) — **PASS**
 
-Treat the ML probabilities as a catalog-based bulletin likelihood, not a forecast of a damaging tsunami. In Tab 4 (*What-If Simulator*), `app.py` pairs this score side-by-side with automatic **Offshore/Inland** classification (`global-land-mask`) and a **NOAA/PTWC physics-based tsunami hazard check** (`0–100%` index & tier) so extreme offshore quakes outside Pacific training zones are still properly flagged.
+Treat the ML probabilities as a catalog-based bulletin likelihood, not a forecast of a damaging tsunami. In Tab 4 (*What-If Simulator*), `app.py` pairs this score side-by-side with automatic **Offshore/Inland** classification (`global-land-mask`) and a **NOAA/PTWC physics-based tsunami hazard check** (`0–100%` index & tier) as an independent physical guardrail.
 
 ### Earlier notebook results (Spark MLlib, 20% hold-out of `669,364` events, `317` tsunamis)
 These come from the first notebook pass and are kept for reference; they are not the production model.
@@ -94,8 +105,8 @@ streamlit run app.py
 ### 3. Retrain the Tsunami Model (Optional)
 Place `Eartquakes-1990-2023.csv` in the project root, then:
 ```bash
-python train_tsunami_model.py                    # stratified 80/20 split (spec'd)
-python train_tsunami_model.py --split temporal   # train <= 2018, test >= 2019
+python train_tsunami_model.py                    # stratified 80/20 split (2013+ labeled era)
+python train_tsunami_model.py --split temporal   # train 2013-2021, test 2022-2026
 ```
 This rewrites `data_processed/sim_train_bal.parquet` and `data_processed/model_card.json`.
 

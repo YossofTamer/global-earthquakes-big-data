@@ -1,69 +1,89 @@
 {
-  "winner": "HistGradientBoosting",
+  "winner": "CalibratedEnsemble",
   "target": "USGS tsunami information statement issued (tsunami==1)",
+  "label_era_start": "2013-02-01",
   "features": [
     "magnitude",
     "depth",
-    "latitude",
-    "longitude",
-    "abs_latitude",
+    "log_depth",
     "is_shallow",
     "mag_depth_ratio",
-    "mag_sq",
-    "dist_tsunami_zone_km"
+    "is_offshore",
+    "dist_ocean_km",
+    "signed_coast_km",
+    "coastal_mag_eff",
+    "seafloor_energy_proxy",
+    "sin_lat",
+    "cos_lat_sin_lon",
+    "cos_lat_cos_lon",
+    "dist_tsunami_zone_km",
+    "dist_tsunami_5nn_km",
+    "tsunami_neighbors_300km"
   ],
   "split": "stratified",
-  "n_train_rows_after_sampling": 41635,
-  "n_test_rows": 664963,
+  "n_train_rows_after_sampling": 32707,
+  "n_test_rows": 285700,
   "n_test_positives": 356,
   "metrics": {
-    "RandomForest": {
-      "AUC-ROC": 0.9974978771352296,
-      "AUC-PR": 0.22733344804520883,
-      "Brier": 0.00045572360833830405,
-      "Brier skill vs base rate": 0.14830993741741305
-    },
     "HistGradientBoosting": {
-      "AUC-ROC": 0.9986347384852244,
-      "AUC-PR": 0.23904453694572156,
-      "Brier": 0.00045338973896288855,
-      "Brier skill vs base rate": 0.15267164551863488
+      "AUC-ROC": 0.9971886880003227,
+      "AUC-PR": 0.59208400355288,
+      "Brier": 0.0007235200196408239,
+      "Brier skill vs base rate": 0.4186304379467284
+    },
+    "RandomForest": {
+      "AUC-ROC": 0.9957723608673245,
+      "AUC-PR": 0.6260445199930216,
+      "Brier": 0.0006739789390745241,
+      "Brier skill vs base rate": 0.4584381495934269
+    },
+    "ExtraTrees": {
+      "AUC-ROC": 0.9962878730722657,
+      "AUC-PR": 0.7119107030281757,
+      "Brier": 0.0005553378540643378,
+      "Brier skill vs base rate": 0.553769742032483
+    },
+    "CalibratedEnsemble": {
+      "AUC-ROC": 0.9975501283371115,
+      "AUC-PR": 0.7160154866269677,
+      "Brier": 0.0005720212562395388,
+      "Brier skill vs base rate": 0.5403641389353218
     }
   },
   "sanity_checks": [
     {
       "event": "2011 Tohoku, Japan",
-      "prob": 0.14119830216104617,
+      "prob": 0.8719846508376754,
       "expected": "0.50-1.00",
-      "status": "WARN"
+      "status": "PASS"
     },
     {
       "event": "2004 Sumatra",
-      "prob": 0.0039182706510455375,
+      "prob": 0.5474518043114915,
       "expected": "0.50-1.00",
-      "status": "WARN"
+      "status": "PASS"
     },
     {
       "event": "2023 Turkey-Syria",
-      "prob": 0.002069821663374956,
+      "prob": 0.2405527321420704,
       "expected": "0.00-0.50",
       "status": "PASS"
     },
     {
       "event": "Elfin Cove, Alaska M4.2",
-      "prob": 0.2877909395661027,
+      "prob": 0.480843297312888,
       "expected": "0.00-0.90",
       "status": "PASS"
     },
     {
       "event": "Houston, Alaska M3.7",
-      "prob": 0.05256821153163573,
+      "prob": 0.0775530902327442,
       "expected": "0.00-0.10",
       "status": "PASS"
     },
     {
       "event": "California M2.5",
-      "prob": 6.429383542950602e-07,
+      "prob": 1.7127624928961624e-06,
       "expected": "0.00-0.01",
       "status": "PASS"
     }
