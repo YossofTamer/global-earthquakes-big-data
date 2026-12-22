@@ -18,8 +18,8 @@
   "n_test_positives": 356,
   "metrics": {
     "RandomForest": {
-      "AUC-ROC": 0.9974978771352295,
-      "AUC-PR": 0.22733344804520886,
+      "AUC-ROC": 0.9974978771352296,
+      "AUC-PR": 0.22733344804520883,
       "Brier": 0.00045572360833830405,
       "Brier skill vs base rate": 0.14830993741741305
     },

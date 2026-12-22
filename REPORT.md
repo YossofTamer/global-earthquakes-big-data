@@ -26,7 +26,7 @@ Earthquakes and earthquake-induced tsunamis cause severe human and economic loss
 - **Scale & Schema:** `3,445,751` raw records across `12` columns (`time`, `place`, `status`, `tsunami`, `significance`, `data_type`, `magnitudo`, `state`, `longitude`, `latitude`, `depth`, `date`), spanning **1990–2023**.
 
 ## 3. Methodology & Data Preprocessing
-All data cleaning and feature engineering were executed in **Apache Spark (PySpark)** inside [project.ipynb](file:///x:/FUCK%20OFF/Level%203%20Semester%201/Indtroduction%20to%20Big%20Data/project/project.ipynb):
+All data cleaning and feature engineering were executed in **Apache Spark (PySpark)** inside [project.ipynb](project.ipynb):
 1. **Inspection:** Checked nulls (`0` missing values), duplicates (`16,869` exact duplicate rows), numeric ranges (`magnitudo` min `-9.99`), and category distributions (`status`, `data_type`, `tsunami`).
 2. **Deduplication & Cleaning:** Removed `16,869` duplicates via `.dropDuplicates()`, renamed typo column `magnitudo` → `magnitude`, trimmed whitespace in `state` and `place`, and lowercased `status` (`reviewed` / `REVIEWED`) and `data_type`.
 3. **Filtering:** Retained only actual earthquakes (`data_type == "earthquake"`) with valid timestamps and realistic magnitudes (`magnitude.between(-2.0, 10.0)`), removing sentinel `-9.99` rows and non-earthquake events (quarry blasts, explosions, ice quakes). Final cleaned dataset: **`3,344,713` earthquakes**.
@@ -67,15 +67,22 @@ The dashboard uses a newer pipeline. The target is a USGS tsunami information st
 
 The winner is selected by lowest Brier score (ties broken by AUC-PR). AUC-ROC is high for both models, but the rare-class metric (AUC-PR, about 0.24) shows the task is still hard.
 
-**Sanity checks on known events:** 4 of 6 pass. The model under-predicts two major events: the 2011 Tohoku earthquake (14.1%, expected 50–100%) and the 2004 Sumatra earthquake (0.4%, expected 50–100%). These are reported as failures rather than hidden, and they limit how the probabilities should be read.
+**Sanity checks on known events:** 4 of 6 pass. The model under-predicts two major events: the 2011 Tohoku earthquake (14.1%, expected 50–100%) and the 2004 Sumatra earthquake (0.4%, expected 50–100%). These are reported as failures rather than hidden, and they reflect the limitation of tree models extrapolating to sparse pre-2013 or quiet-basin mega-quakes.
+
+**Hybrid Physics Safeguard (`tsunami_model.py`):** To ensure physically sound warnings in every ocean basin (including the Mediterranean and historic mega-quakes), the dashboard pairs the calibrated Catalog ML probability with automatic **Offshore vs. Inland** detection (`global-land-mask`) and a **NOAA/PTWC Physics-Based Hazard Check** (`CRITICAL` for shallow offshore `Mw >= 7.5, depth < 70 km`; `WATCH` for `Mw >= 6.5, depth < 70 km`; plus a smooth `0–100%` physical hazard index).
 
 Note: the notebook baseline and the production model use different features, splits, and sampling, so their metrics are not directly comparable.
 
 ## 7. Interactive Dashboard
-Built with **Streamlit + Plotly** (`app.py`) reading compact Parquet files from `data_processed/`:
-- **Sidebar Filters:** Year range, country multiselect, strong-earthquakes-only (`>= 4.5`) toggle, and tsunami-only map toggle.
-- **KPIs:** Earthquakes, Tsunami Events, Max Magnitude, and Top Country.
-- **3 Interactive Tabs:** Top Countries & Annual Trends, Global Earthquake/Tsunami Map (`scatter_geo`), and Tsunami ML Model Comparison & Feature Importance.
+Built with **Streamlit + Plotly** (`app.py`) reading compact Parquet files from `data_processed/` (no Spark or `.joblib` pickles required at runtime, enabling seamless Streamlit Community Cloud deployment):
+- **Sidebar Controls:** Year range (`1990–2026`), country multiselect, strong-earthquakes-only (`Mw >= 4.5`) toggle, tsunami-only map toggle, live USGS feed window (`Last Hour`, `Last 24 Hours`, `Last 7 Days`), NASA GIBS satellite basemap switcher (`VIIRS True-Color` / `BlueMarble Bathymetry`), and CSV export.
+- **KPIs & Transparency:** Total Earthquakes, Tsunami Events, Max Magnitude, Top Country, and a collapsible *Data & Methodology* panel documenting target semantics and model calibration.
+- **5 Interactive Tabs:**
+  1. **Live USGS & NASA Satellite:** Pulls real-time USGS GeoJSON earthquake feeds, scores each event with the calibrated production model, displays the latest update timestamp and automated risk alerts, and renders events over live NASA GIBS imagery.
+  2. **Top Countries & Preparedness:** Ranks the highest-activity countries, visualizes annual seismic trends, and pairs rankings with coastal disaster preparedness recommendations.
+  3. **3D Globe & Time-Lapse:** Interactive `orthographic` 3D globe with time-lapse playback including all `363` Egypt earthquakes, all `1,799` historical tsunamis, and sampled global strong events through 2026.
+  4. **What-If Tsunami Simulator:** Lets users test historical presets or custom `Magnitude`, `Depth`, `Latitude`, and `Longitude` values with automatic Offshore/Inland detection (`global-land-mask`), side-by-side **Catalog ML Probability (%)** and **NOAA/PTWC Physics Hazard Index (%)** gauges, and a NASA satellite pinpoint map.
+  5. **PySpark MLlib Arena:** Interactive model comparison table, AUC-PR and zoomed metric comparisons, row-normalized confusion matrix, and feature importance breakdown.
 
 ## 8. Coastal Population Risk & Disaster Preparedness Recommendations
 Moving beyond binary tsunami prediction (`0` vs `1`), spatial analysis of strong shallow earthquakes (`magnitude >= 4.5`) highlights where seismic hazards intersect with densely populated coastlines:
@@ -86,13 +93,11 @@ Moving beyond binary tsunami prediction (`0` vs `1`), spatial analysis of strong
   2. **Enforce Seismic-Resilient Building Codes** for coastal infrastructure and ports in high-frequency `magnitude >= 4.5` zones.
   3. **Deploy Automated Triage Thresholds:** Trigger immediate coastal watches when offshore earthquakes exceed `magnitude >= 6.5` at shallow depths (`< 70 km`). In the notebook baseline, Random Forest captured **96.2%** of historical tsunamis on the test set, but the production model under-predicts two major events (Tohoku, Sumatra), so any threshold should be validated before operational use.
 
-## 9. Future Work (Project Day Roadmap)
-To transition the platform from historical analysis (1990–2023) into a real-time decision-support system for **Project Day**:
-1. **Real-Time USGS Earthquake API Integration:** Connect the dashboard to the live **USGS GeoJSON Feed** (`all_day.geojson` / `all_hour.geojson`) to display:
-   - **Latest Detected Earthquakes** (location, magnitude, depth, and **Last Data Update** timestamp).
-   - **Estimated Tsunami Risk (%)** scored live by our Random Forest model and automated **Risk Alerts**.
-2. **Interactive "What-If" Earthquake Risk Simulator:** Allow users to adjust **Earthquake Magnitude**, **Depth (km)**, and **Epicenter Location (Inland vs. Offshore)** to visualize potential tsunami consequences and risk severity in real time.
-3. **Coastal Population Exposure Layer:** Overlay global coastal population density datasets onto seismic hazard zones to quantify human exposure and rank cities needing urgent disaster preparedness.
+## 9. Future Work (Space-to-Coast Roadmap)
+With live USGS GeoJSON streaming, NASA GIBS satellite imagery, and the hybrid What-If Tsunami Simulator already operational in `app.py`, the next phase expands the platform into a complete space-to-coast early-warning system:
+1. **NOAA DART Deep-Ocean Satellite Buoys:** Stream real-time ocean-bottom pressure telemetry from DART buoys to verify physical wave generation immediately after offshore earthquakes.
+2. **Coastal Population Exposure Layer:** Overlay gridded coastal population density datasets onto seismic and tsunami hazard zones to quantify human exposure and prioritize evacuation corridors.
+3. **IoT Space-to-Coast Early-Warning Hardware Prototype:** Connect dashboard alerts to a physical coastal warning unit built with an **ESP32**, **MPU-6050** 3-axis seismic accelerometer, **Ublox NEO-6M GPS**, **SX1278 LoRa** (with a **Swarm M138 / Iridium** satellite backhaul option for off-grid coastlines), LCD status panel, siren buzzer, and an **SG90 micro-servo** floodgate actuator.
 
 ## 10. Conclusion
-PySpark enabled fast, reproducible cleaning, SQL ranking, and MLlib modeling across 3.44M+ seismic records, while Streamlit and Plotly turned those findings into a responsive interactive dashboard with clear coastal preparedness recommendations and a roadmap for real-time monitoring.
+PySpark enabled fast, reproducible cleaning, SQL ranking, and MLlib modeling across 3.44M+ seismic records, while the calibrated production model, NOAA/PTWC physics safeguard, and 5-tab Streamlit + Plotly Command Center turned those findings into a live decision-support platform with a clear roadmap toward satellite buoys and IoT coastal warning hardware.

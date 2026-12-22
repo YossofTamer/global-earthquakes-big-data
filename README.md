@@ -5,7 +5,7 @@ An end-to-end Big Data project analyzing **3.44M+ global seismic records** using
 ## Project Goals
 1. **Top Earthquake Countries:** Identify and rank which countries experience the most earthquakes overall and the most strong earthquakes (`magnitude >= 4.5`) using Spark SQL and `DENSE_RANK()`.
 2. **Tsunami Prediction:** Compare classifiers to predict whether an earthquake triggers a tsunami bulletin. The notebook uses Spark MLlib (Random Forest, Decision Tree, Logistic Regression); the production model is a calibrated HistGradientBoosting / Random Forest model (see below).
-3. **Interactive Dashboard:** Present KPIs, country rankings, a global earthquake/tsunami map, live USGS earthquakes, a what-if simulator, and ML model results in Streamlit.
+3. **Interactive Dashboard:** Present KPIs, live USGS earthquakes over NASA GIBS satellite imagery, country rankings & coastal preparedness, a 3D globe & time-lapse, a hybrid What-If tsunami simulator (Catalog ML + automatic Offshore/Inland detection + NOAA/PTWC physics hazard check), and PySpark MLlib results in Streamlit.
 
 ## Dataset
 - **Name:** All the Earthquakes Dataset: from 1990–2023 (`Eartquakes-1990-2023.csv`, ~495 MB)
@@ -15,34 +15,32 @@ An end-to-end Big Data project analyzing **3.44M+ global seismic records** using
 
 ## Tech Stack
 - **Big Data & ML (notebook):** Apache Spark (`PySpark`), Spark SQL, Spark MLlib (`VectorAssembler`, `StandardScaler`, `RandomForestClassifier`, `DecisionTreeClassifier`, `LogisticRegression`)
-- **Production model:** scikit-learn (`HistGradientBoostingClassifier`, `RandomForestClassifier`, isotonic `CalibratedClassifierCV`), BallTree haversine distance features
-- **Analysis & Visualization:** Python, Pandas, Plotly, Matplotlib, Seaborn
+- **Production model & Physics Safeguard:** scikit-learn (`HistGradientBoostingClassifier`, `RandomForestClassifier`, isotonic `CalibratedClassifierCV`), `BallTree` haversine distance features, `global-land-mask` (automatic Offshore/Inland detection), and NOAA/PTWC physics-based tsunami hazard tiers/scores
+- **Analysis & Visualization:** Python, Pandas, Plotly, Matplotlib, Seaborn, NASA GIBS satellite tiles, USGS Live GeoJSON API
 - **Dashboard:** Streamlit
 
 ## Project Structure
 ```text
-├── project.ipynb                 # PySpark ETL, Spark SQL, joins, EDA, and MLlib modeling
-├── project_v2.ipynb              # Later revision of the notebook
-├── app.py                        # Streamlit dashboard (live USGS feed, map, simulator, model tab)
-├── tsunami_model.py              # Shared feature engineering + calibrated models (train & serve)
+├── project.ipynb                 # Complete PySpark ETL, Spark SQL, joins, EDA, MLlib, calibration & hybrid risk
+├── app.py                        # 5-tab Streamlit Command Center (live USGS, NASA GIBS, 3D globe, simulator, MLlib)
+├── tsunami_model.py              # Single source of truth: features, calibrated models, land-mask & NOAA/PTWC physics
 ├── train_tsunami_model.py        # Offline training: hard-negative sampling, model comparison, model card
-├── app_integration_snippet.py    # Standalone reference snippet for wiring tsunami_model.py into an app
-├── REPORT.md                     # Project report (source)
+├── REPORT.md                     # Project report (Markdown source)
 ├── REPORT.pdf                    # Project report (PDF)
-├── presentation.pptx             # Project presentation
-├── requirements.txt              # Dashboard dependencies
-├── data_processed/               # Precomputed outputs used by the dashboard
+├── presentation.pptx             # Project Day presentation (13 slides)
+├── requirements.txt              # Streamlit Cloud dependencies
+├── data_processed/               # Compact precomputed artifacts used by the dashboard
 │   ├── country_year.parquet
 │   ├── map_events.parquet
-│   ├── post_2023_events.csv      # Events after 2023 (live/recent context)
 │   ├── model_results.parquet
 │   ├── feature_importance.parquet
-│   ├── sim_train_bal.parquet     # Balanced training sample for the production model
+│   ├── sim_train_bal.parquet     # Hard-negative balanced training sample for the production model
 │   └── model_card.json           # Winner, metrics, sanity checks, data counts
 ├── .streamlit/config.toml
 ├── .gitignore
 └── README.md
 ```
+*(Note: `Eartquakes-1990-2023.csv` and optional `data_processed/post_2023_events.csv` are excluded via `.gitignore`.)*
 
 ## Model Results
 
@@ -64,7 +62,7 @@ The winner is chosen by lowest Brier score (ties broken by AUC-PR).
 - 2011 Tohoku, Japan: predicted `14.1%` (expected 50–100%)
 - 2004 Sumatra: predicted `0.4%` (expected 50–100%)
 
-Treat the probabilities as a catalog-based bulletin likelihood, not a forecast of a damaging tsunami.
+Treat the ML probabilities as a catalog-based bulletin likelihood, not a forecast of a damaging tsunami. In Tab 4 (*What-If Simulator*), `app.py` pairs this score side-by-side with automatic **Offshore/Inland** classification (`global-land-mask`) and a **NOAA/PTWC physics-based tsunami hazard check** (`0–100%` index & tier) so extreme offshore quakes outside Pacific training zones are still properly flagged.
 
 ### Earlier notebook results (Spark MLlib, 20% hold-out of `669,364` events, `317` tsunamis)
 These come from the first notebook pass and are kept for reference; they are not the production model.

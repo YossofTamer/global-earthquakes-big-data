@@ -1,5 +1,6 @@
-Eartquakes-1990-2023.csv 
-*.csv 
-__pycache__/ 
-.ipynb_checkpoints/ 
+Eartquakes-1990-2023.csv
+*.csv
+__pycache__/
+.ipynb_checkpoints/
 *.pyc
+Intro to Big Data Grading Rubric.pdf
