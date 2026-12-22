@@ -176,3 +176,47 @@ def predict_tsunami_probability(model, tree: BallTree, df: pd.DataFrame,
         X = engineer_features(df.loc[ok], tree, self_tol_km=self_tol_km)
         out[ok] = model.predict_proba(X)[:, 1]
     return out
+
+
+# ----------------------------------------------------------------------------------------
+# 4. Auto Offshore/Inland detection & NOAA/PTWC physics-based tsunami hazard check
+# ----------------------------------------------------------------------------------------
+def classify_epicenter(lat: float, lon: float) -> str:
+    """Automatically classify coordinates as 'Inland' or 'Offshore' using global-land-mask."""
+    from global_land_mask import globe
+
+    return "Inland" if bool(globe.is_land(float(lat), float(lon))) else "Offshore"
+
+
+def physics_tsunami_hazard(magnitude: float, depth_km: float, epicenter_setting: str) -> tuple[str, str]:
+    """NOAA/PTWC-inspired physical tsunami potential check independent of historical basin labels."""
+    is_offshore = epicenter_setting == "Offshore"
+    mag = float(magnitude)
+    dep = max(0.0, float(depth_km))
+
+    if is_offshore and mag >= 7.5 and dep < SHALLOW_KM:
+        return (
+            "CRITICAL",
+            f"Shallow offshore mega-quake (Mw {mag:.1f}, {dep:.0f} km deep). "
+            "Capable of generating a destructive tsunami regardless of historical basin labels.",
+        )
+    if is_offshore and mag >= 6.5 and dep < SHALLOW_KM:
+        return (
+            "WATCH",
+            f"Shallow offshore strong quake (Mw {mag:.1f}, {dep:.0f} km deep). "
+            "A local or regional tsunami is physically possible; monitor DART buoys.",
+        )
+    if not is_offshore:
+        return (
+            "LOW",
+            "Inland epicenter — direct seafloor displacement is unlikely (coastal landslides may still pose localized risk).",
+        )
+    if dep >= SHALLOW_KM:
+        return (
+            "LOW",
+            f"Deep hypocenter ({dep:.0f} km >= 70 km) transfers much less energy to the seafloor.",
+        )
+    return (
+        "LOW",
+        f"Magnitude (Mw {mag:.1f}) is below the NOAA/PTWC regional tsunami watch threshold (Mw 6.5).",
+    )

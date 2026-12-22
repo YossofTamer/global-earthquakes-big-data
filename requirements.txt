@@ -3,3 +3,4 @@ pandas
 plotly
 pyarrow
 scikit-learn
+global-land-mask

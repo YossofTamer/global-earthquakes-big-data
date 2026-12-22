@@ -8,7 +8,13 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from tsunami_model import fit_production_model, predict_tsunami_probability
+from tsunami_model import (
+    classify_epicenter,
+    fit_production_model,
+    nearest_tsunami_km,
+    physics_tsunami_hazard,
+    predict_tsunami_probability,
+)
 
 st.set_page_config(
     page_title="Global Seismic & Tsunami Command Center (1990–2026)",
@@ -516,11 +522,12 @@ with tab4:
 
     presets = {
         "Custom Input": None,
-        "🇯🇵 2011 Tohoku, Japan (M9.1, Shallow Offshore)": (9.1, 29.0, 38.30, 142.37, 3, "Offshore"),
-        "🇮🇩 2004 Indian Ocean, Sumatra (M9.1, Shallow Offshore)": (9.1, 30.0, 3.30, 95.98, 12, "Offshore"),
-        "🇪🇬 1995 Gulf of Aqaba, Egypt (M7.2, Shallow Coastal)": (7.2, 10.0, 28.83, 34.80, 11, "Offshore"),
-        "🇹🇷 2023 Turkey-Syria (M7.8, Inland Fault)": (7.8, 10.0, 37.22, 37.01, 2, "Inland"),
-        "🇺🇸 California Micro-Quake (M2.5, Inland)": (2.5, 8.0, 36.77, -119.41, 6, "Inland"),
+        "🇪🇬 Nile Delta Offshore, Egypt (M9.5, Shallow Offshore)": (9.5, 8.0, 31.90, 31.30),
+        "🇯🇵 2011 Tohoku, Japan (M9.1, Shallow Offshore)": (9.1, 29.0, 38.30, 142.37),
+        "🇮🇩 2004 Indian Ocean, Sumatra (M9.1, Shallow Offshore)": (9.1, 30.0, 3.30, 95.98),
+        "🇪🇬 1995 Gulf of Aqaba, Egypt (M7.2, Shallow Coastal)": (7.2, 10.0, 28.83, 34.80),
+        "🇹🇷 2023 Turkey-Syria (M7.8, Inland Fault)": (7.8, 10.0, 37.22, 37.01),
+        "🇺🇸 California Micro-Quake (M2.5, Inland)": (2.5, 8.0, 36.77, -119.41),
     }
 
     preset_choice = st.selectbox("⚡ Quick Historical Scenarios", list(presets.keys()))
@@ -530,38 +537,50 @@ with tab4:
     with sc1:
         mag_in = st.slider("Earthquake Magnitude (Mw)", 1.0, 9.5, float(p_vals[0]) if p_vals else 8.5, 0.1, key=f"mag_{preset_choice}")
         depth_in = st.slider("Earthquake Depth (km)", 0.0, 600.0, float(p_vals[1]) if p_vals else 25.0, 1.0, key=f"depth_{preset_choice}")
-        epicenter_type = st.radio(
-            "Epicenter Setting",
-            ["Offshore", "Inland"],
-            index=0 if (not p_vals or p_vals[5] == "Offshore") else 1,
-            horizontal=True,
-            key=f"setting_{preset_choice}",
-        )
         lat_in = st.slider("Latitude (°)", -85.0, 85.0, float(p_vals[2]) if p_vals else 38.3, 0.1, key=f"lat_{preset_choice}")
         lon_in = st.slider("Longitude (°)", -180.0, 180.0, float(p_vals[3]) if p_vals else 142.4, 0.1, key=f"lon_{preset_choice}")
+
+        epicenter_type = classify_epicenter(lat_in, lon_in)
+        dist_km = float(nearest_tsunami_km(risk_tree, [lat_in], [lon_in])[0])
+        if epicenter_type == "Offshore":
+            st.info(f"🌊 **Auto-Detected Epicenter:** **Offshore (Ocean/Sea)** — `{dist_km:,.0f} km` from nearest historical USGS tsunami label")
+        else:
+            st.info(f"⛰️ **Auto-Detected Epicenter:** **Inland (Land)** — `{dist_km:,.0f} km` from nearest historical USGS tsunami label")
 
     X_in = pd.DataFrame(
         [{"magnitude": mag_in, "depth": depth_in, "latitude": lat_in, "longitude": lon_in}]
     )
     prob = float(predict_tsunami_probability(risk_model, risk_tree, X_in)[0]) * 100.0
-    if epicenter_type == "Inland":
-        prob = min(prob, 5.0)
+    phys_tier, phys_reason = physics_tsunami_hazard(mag_in, depth_in, epicenter_type)
+    phys_color = RED if phys_tier == "CRITICAL" else (AMBER if phys_tier == "WATCH" else GREEN)
 
     with sc2:
-        if prob >= 25:
-            alert("CRITICAL", RED, f"Calibrated bulletin risk {prob:.1f}%. Recommend immediate coastal watch and DART buoy verification.", pulse=True)
-        elif prob >= 5:
-            alert("WATCH", AMBER, f"Calibrated bulletin risk {prob:.1f}%. Elevated potential for a tsunami statement; monitor NOAA DART buoys.")
-        else:
-            reason = "Inland epicenter, little chance of displacing ocean water." if epicenter_type == "Inland" else "Below the watch threshold."
-            alert("LOW", GREEN, f"Calibrated bulletin risk {prob:.1f}%. {reason}")
+        # Side-by-side comparison: Catalog ML Score vs. Physics-Based Hazard Tier
+        res_ml, res_phys = st.columns(2)
+        with res_ml:
+            ml_tier = "CRITICAL" if prob >= 25 else ("WATCH" if prob >= 5 else "LOW")
+            ml_color = RED if ml_tier == "CRITICAL" else (AMBER if ml_tier == "WATCH" else GREEN)
+            alert(
+                f"ML: {ml_tier}",
+                ml_color,
+                f"<b>Catalog ML:</b> P(USGS bulletin) = <b>{prob:.1f}%</b>"
+                + (" (far from Pacific training data)" if dist_km > 500 else ""),
+                pulse=(ml_tier == "CRITICAL"),
+            )
+        with res_phys:
+            alert(
+                f"PHYSICS: {phys_tier}",
+                phys_color,
+                f"<b>NOAA/PTWC Rule:</b> {html.escape(phys_reason)}",
+                pulse=(phys_tier == "CRITICAL"),
+            )
 
         fig_gauge = go.Figure(
             go.Indicator(
                 mode="gauge+number",
                 value=prob,
                 number={"suffix": "%", "font": {"size": 42}},
-                title={"text": "P(USGS Tsunami Bulletin)"},
+                title={"text": "Catalog ML: P(USGS Tsunami Bulletin)"},
                 gauge={
                     "axis": {"range": [0, 100]},
                     "bar": {"color": "#F43F5E" if prob >= 25 else ("#F59E0B" if prob >= 5 else "#10B981")},
