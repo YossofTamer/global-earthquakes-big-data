@@ -49,20 +49,34 @@ section[data-testid="stSidebar"] { border-right: 1px solid rgba(0,212,255,.18); 
   border: 1px solid rgba(148,163,184,.18); border-left: 4px solid var(--accent, #00D4FF);
   border-radius: 8px; padding: 12px 18px; box-shadow: inset 24px 0 40px -34px var(--accent, #00D4FF);
 }
+.kpi, [data-testid="stMetric"] { transition: transform .18s ease, border-color .18s ease; }
+.kpi:hover, [data-testid="stMetric"]:hover { transform: translateY(-2px); border-color: rgba(0,212,255,.45); }
 .kpi span { color: #9FB3CC; font-size: .95rem; }
 .kpi b { display: block; font: 700 2.6rem/1.1 'Barlow Condensed', 'Arial Narrow', sans-serif; color: #F8FAFC; }
 .kpi small { color: var(--accent); }
 
-[data-testid="stTabs"] [role="tablist"] { gap: 6px; }
-[data-testid="stTabs"] [role="tab"] { padding: .5rem 1.1rem; border-radius: 6px 6px 0 0; background: rgba(17,24,39,.55); }
+[data-testid="stTabs"] [role="tablist"] { gap: 6px; flex-wrap: wrap; align-items: stretch; }
+[data-testid="stTabs"] [role="tab"] { padding: .5rem 1.1rem; border-radius: 6px 6px 0 0; background: rgba(17,24,39,.55); transition: background .15s ease; }
+[data-testid="stTabs"] [role="tab"]:hover { background: rgba(0,212,255,.09); }
 [data-testid="stTabs"] [role="tab"][aria-selected="true"] { background: rgba(0,212,255,.14); box-shadow: inset 0 2px 0 #00D4FF; }
 
-.alert { display: flex; gap: 14px; align-items: center; padding: .8rem 1rem; margin: .4rem 0 .8rem;
+.alert { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; padding: .8rem 1rem; margin: .4rem 0 .8rem;
   border: 1px solid var(--c); border-radius: 8px; background: rgba(17,24,39,.75); }
 .badge { background: var(--c); color: #0B1120; font-weight: 700; padding: .2rem .7rem; border-radius: 4px; white-space: nowrap; }
 .badge.pulse { animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 7px rgba(244,63,94,.25); } }
 @media (prefers-reduced-motion: reduce) { .badge.pulse { animation: none; } }
+.alert > span:last-child { flex: 1 1 240px; min-width: 0; }
+.alert.stacked { flex-direction: column; align-items: flex-start; justify-content: flex-start; min-height: 9.5rem; }
+.alert.stacked > span:last-child { flex: 0 0 auto; }
+.panel { background: rgba(17,24,39,.65); border: 1px solid rgba(148,163,184,.18); border-left: 4px solid var(--accent, #00D4FF);
+  border-radius: 8px; padding: .9rem 1.2rem; margin-bottom: .8rem; line-height: 1.55; overflow-wrap: anywhere; }
+.panel h4 { margin: 0 0 .4rem; padding: 0; color: #F8FAFC; }
+.panel ul, .panel ol { margin: 0; padding-left: 1.2rem; }
+.gauge-title { text-align: center; font-weight: 600; color: #E2E8F0; min-height: 3rem; }
+button:focus-visible, [role="tab"]:focus-visible { outline: 2px solid #00D4FF !important; outline-offset: 2px; }
+@media (min-width: 1700px) { .masthead h1 { font-size: 3.3rem; } .kpi b { font-size: 3rem; } .stApp p, .stApp li { font-size: 1.05rem; } }
+@media (prefers-reduced-motion: reduce) { .kpi, [data-testid="stMetric"] { transition: none; } }
 @media (max-width: 900px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
 </style>
 """,
@@ -77,20 +91,62 @@ def show(fig, height=None):
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         font=dict(family="Barlow, sans-serif", color="#E2E8F0"),
-        title_font=dict(size=17),
         hoverlabel=dict(bgcolor="#111827", bordercolor=CYAN, font_size=13),
+        legend=dict(bgcolor="rgba(0,0,0,0)", title_text=""),
     )
+    if fig.layout.title.text:
+        fig.update_layout(title_font=dict(size=17))
     if height:
         fig.update_layout(height=height)
-    st.plotly_chart(fig, use_container_width=True, theme=None)
+    st.plotly_chart(fig, width="stretch", theme=None)
 
 
-def alert(level: str, color: str, message: str, pulse: bool = False):
+def alert(level: str, color: str, message: str, pulse: bool = False, stacked: bool = False):
     """Broadcast-style alert strip. `message` must already be HTML-safe."""
     st.markdown(
-        f'<div class="alert" style="--c:{color}"><span class="badge {"pulse" if pulse else ""}">{level}</span>'
-        f"<span>{message}</span></div>",
+        f'<div class="alert {"stacked" if stacked else ""}" style="--c:{color}">'
+        f'<span class="badge {"pulse" if pulse else ""}">{level}</span><span>{message}</span></div>',
         unsafe_allow_html=True,
+    )
+
+
+def panel(body: str, color: str = CYAN):
+    """Wrapping text card. `body` must already be HTML-safe."""
+    st.markdown(f'<div class="panel" style="--accent:{color}">{body}</div>', unsafe_allow_html=True)
+
+
+def gauge(value: float, color: str, title: str, low: float, high: float):
+    """Gauge with its title in HTML, so Plotly never clips it."""
+    st.markdown(f'<div class="gauge-title">{title}</div>', unsafe_allow_html=True)
+    fig = go.Figure(
+        go.Indicator(
+            mode="gauge+number",
+            value=value,
+            number={"suffix": "%", "valueformat": ".1f", "font": {"size": 34}},
+            gauge={
+                "axis": {"range": [0, 100]},
+                "bar": {"color": color},
+                "steps": [
+                    {"range": [0, low], "color": "rgba(16, 185, 129, 0.2)"},
+                    {"range": [low, high], "color": "rgba(245, 158, 11, 0.2)"},
+                    {"range": [high, 100], "color": "rgba(244, 63, 94, 0.25)"},
+                ],
+            },
+        )
+    )
+    fig.update_layout(margin=dict(l=34, r=34, t=20, b=10))
+    show(fig, 210)
+
+
+@st.cache_data
+def to_csv(df: pd.DataFrame) -> bytes:
+    return df.to_csv(index=False).encode("utf-8-sig")
+
+
+def export_button(df: pd.DataFrame, label: str, file_name: str):
+    st.download_button(
+        label, to_csv(df), file_name=file_name, mime="text/csv",
+        disabled=df.empty, on_click="ignore", key=f"export_{file_name}",
     )
 
 
@@ -164,6 +220,11 @@ def get_nasa_layers():
 country_year, map_events, model_results, feature_imp = load_data()
 risk_model, risk_tree, model_card = load_risk_model()
 
+# Country totals and the map sample can end in different years, so read both from the data.
+min_yr, cat_end = int(country_year["year"].min()), int(country_year["year"].max())
+map_end = int(map_events["year"].max())
+max_yr = max(cat_end, map_end)
+
 # --- Header ---
 pts = " ".join(
     f"{x},{15 + (13 * (-1) ** (x // 6) * max(0, 1 - abs(x - 760) / 150) if 610 < x < 910 else 2 * (-1) ** (x // 12))}"
@@ -171,7 +232,7 @@ pts = " ".join(
 )
 st.markdown(
     f'''<div class="masthead"><h1>Global Seismic &amp; Tsunami Command Center</h1>
-<p>{int(country_year["total_earthquakes"].sum()):,} cleaned earthquakes, 1990–2026. Apache Spark MLlib, live USGS feeds and NASA GIBS imagery.</p>
+<p>{int(country_year["total_earthquakes"].sum()):,} cleaned earthquakes in country totals ({min_yr}–{cat_end}), map events to {map_end}. Apache Spark MLlib, live USGS feeds and NASA GIBS imagery.</p>
 <svg class="trace" viewBox="0 0 1200 30" preserveAspectRatio="none" aria-hidden="true">
 <polyline points="{pts}" fill="none" stroke="{CYAN}" stroke-width="1.2" opacity=".65"/></svg></div>''',
     unsafe_allow_html=True,
@@ -179,7 +240,6 @@ st.markdown(
 
 # --- Sidebar Filters ---
 st.sidebar.header("Historical filters")
-min_yr, max_yr = int(country_year["year"].min()), int(country_year["year"].max())
 year_range = st.sidebar.slider("Year Range", min_yr, max_yr, (min_yr, max_yr))
 
 all_countries = sorted(country_year["country"].unique().tolist())
@@ -199,16 +259,21 @@ if selected_countries:
 count_col = "strong_earthquakes" if strong_only else "total_earthquakes"
 
 # --- Top KPIs ---
+if year_range[0] > cat_end:
+    cat_label = "No country totals for these years"
+else:
+    cat_label = f"{year_range[0]}–{min(year_range[1], cat_end)}"
+
 total_eq = int(cy_f[count_col].sum())
 total_tsu = int(cy_f["tsunami_count"].sum())
-max_mag = float(cy_f["max_mag"].max()) if len(cy_f) > 0 else 0.0
+peak_mag = f"{cy_f['max_mag'].max():.1f}" if len(cy_f) > 0 else "—"
 top_country_df = cy_f.groupby("country", as_index=False)[count_col].sum().sort_values(count_col, ascending=False)
-top_country = top_country_df.iloc[0]["country"] if len(top_country_df) > 0 else "N/A"
+top_country = top_country_df.iloc[0]["country"] if total_eq > 0 else "N/A"
 
 kpis = [
     ("Filtered earthquakes", f"{total_eq:,}", "Mag ≥ 4.5" if strong_only else "All magnitudes", CYAN),
-    ("Tsunami triggers", f"{total_tsu:,}", f"{year_range[0]}–{year_range[1]}", RED),
-    ("Peak magnitude", f"{max_mag:.1f}", "Largest in selection", AMBER),
+    ("Tsunami triggers", f"{total_tsu:,}", cat_label, RED),
+    ("Peak magnitude", peak_mag, "Largest in selection", AMBER),
     ("Top country", html.escape(str(top_country)), "By earthquake count", GREEN),
 ]
 cards = "".join(
@@ -216,6 +281,42 @@ cards = "".join(
     for label, value, note, c in kpis
 )
 st.markdown(f'<div class="kpis">{cards}</div>', unsafe_allow_html=True)
+
+if year_range[1] > cat_end:
+    st.caption(
+        f"ℹ️ Country totals end partway through {cat_end}. Later events (to {map_end}) appear only "
+        "on the globe, as sampled Mag ≥ 4.5 and tsunami events."
+    )
+
+sanity_rows = "\n".join(
+    f"| {c['event']} | {c['prob']:.1%} | {c['expected']} | {c['status']} |" for c in model_card["sanity_checks"]
+)
+with st.expander("📘 Data & Methodology: how ML and Physics scoring differ"):
+    how1, how2 = st.columns(2)
+    with how1:
+        st.markdown(
+            f"""
+**Catalog ML ({model_card['winner']}, calibrated)**
+- Answers: *how likely is USGS to issue a tsunami information statement?* This is not the chance of a destructive tsunami.
+- Inputs: magnitude, depth, location and distance to the nearest past tsunami-flagged epicentre.
+- Alert levels: CRITICAL ≥ 25%, WATCH ≥ 5%, LOW below 5%.
+- Weak far from places with flagged events in its training data, even for huge offshore quakes.
+
+**Physics Hazard Index (heuristic)**
+- Smooth curve: rises with magnitude (midpoint Mw 6.8), falls with depth; 0 for inland epicentres.
+- Badge rule: offshore and shallower than 70 km, CRITICAL from Mw 7.5 and WATCH from Mw 6.5.
+- An index, not a probability, and not an official forecast.
+"""
+        )
+    with how2:
+        st.markdown(
+            f"**Model sanity checks** (from `model_card.json`)\n\n"
+            f"| Event | ML probability | Expected | Status |\n|---|---|---|---|\n{sanity_rows}"
+        )
+        st.caption(
+            "WARN means the model scored well below what the real event should get. "
+            "This is why the physics check is shown beside it."
+        )
 
 # --- Tabs ---
 tab1, tab2, tab3, tab4, tab5 = st.tabs(
@@ -236,14 +337,16 @@ with tab1:
     with lc1:
         feed_choice = st.radio("Live USGS Feed Window", list(USGS_FEEDS.keys()), horizontal=True)
     with lc2:
-        if st.button("🔄 Refresh Live Feed", use_container_width=True):
+        if st.button("🔄 Refresh Live Feed", width="stretch"):
             fetch_usgs_feed.clear()
 
+    feed_ok = True
     try:
         live_df, last_updated = fetch_usgs_feed(USGS_FEEDS[feed_choice])
         st.caption(f"Last Data Update (USGS GeoJSON): **{last_updated.strftime('%Y-%m-%d %H:%M:%S UTC')}** (auto-refreshes every 60s)")
     except Exception as exc:
         live_df = pd.DataFrame()
+        feed_ok = False
         st.warning(f"Could not reach USGS live feed right now ({exc}). Check your internet connection and click Refresh.")
 
     if len(live_df) > 0:
@@ -278,17 +381,20 @@ with tab1:
         with nc1:
             layer_choice = st.radio("NASA GIBS Satellite Layer", list(nasa_layers.keys()), horizontal=True)
         with nc2:
-            inspect_options = ["🌍 Global View (All Live Quakes)"] + [
-                f"M{r.magnitude:.1f} | {r.place} (Risk {r.tsunami_risk_pct}%)" for r in live_df.head(25).itertuples()
-            ]
-            inspect_pick = st.selectbox("🔍 Zoom NASA Satellite to Epicenter", inspect_options)
+            quakes = list(live_df.head(25).itertuples())
+            inspect_pick = st.selectbox(
+                "🔍 Zoom NASA Satellite to Epicenter",
+                range(-1, len(quakes)),
+                format_func=lambda i: "🌍 Global View (All Live Quakes)"
+                if i < 0
+                else f"M{quakes[i].magnitude:.1f} | {quakes[i].place} (Risk {quakes[i].tsunami_risk_pct}%)",
+            )
 
-        if inspect_pick == "🌍 Global View (All Live Quakes)":
+        if inspect_pick < 0:
             center = {"lat": 15.0, "lon": 10.0}
             zoom = 1.4
         else:
-            idx = inspect_options.index(inspect_pick) - 1
-            sel = live_df.iloc[idx]
+            sel = live_df.iloc[inspect_pick]
             center = {"lat": float(sel["latitude"]), "lon": float(sel["longitude"])}
             zoom = 5.5
 
@@ -319,7 +425,6 @@ with tab1:
             map_layers=[{"below": "traces", "sourcetype": "raster", "source": [nasa_layers[layer_choice]]}],
             margin=dict(l=0, r=0, t=40, b=0),
             paper_bgcolor="rgba(0,0,0,0)",
-            font=dict(color="#F8FAFC"),
         )
         show(fig_nasa, 620)
 
@@ -328,9 +433,14 @@ with tab1:
         show_cols = ["time_utc", "place", "magnitude", "depth", "Model Risk (%)", "alert_level", "USGS Bulletin"]
         st.dataframe(
             display_live[show_cols],
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
             column_config={
+                "time_utc": st.column_config.DatetimeColumn("Time (UTC)", format="YYYY-MM-DD HH:mm:ss"),
+                "place": st.column_config.TextColumn("Place", width="large"),
+                "magnitude": st.column_config.NumberColumn("Magnitude", format="%.1f"),
+                "depth": st.column_config.NumberColumn("Depth (km)", format="%.1f"),
+                "alert_level": "Alert",
                 "Model Risk (%)": st.column_config.NumberColumn(format="%.2f%%"),
                 "USGS Bulletin": st.column_config.CheckboxColumn(),
             },
@@ -339,105 +449,117 @@ with tab1:
             "Model risk = calibrated P(USGS issues a tsunami information statement | magnitude, depth, location). "
             "Not an official tsunami warning."
         )
-    elif len(live_df) == 0:
+        export_button(display_live[show_cols], "⬇️ Export Live Feed CSV", "live_quakes.csv")
+    elif feed_ok:
         st.info("No earthquakes reported in this feed window right now. Try **Last 24 Hours** or **Last 7 Days**.")
 
 # ==============================================================================
 # TAB 2: TOP COUNTRIES & PREPAREDNESS
 # ==============================================================================
 with tab2:
-    top_n = st.slider("Top N Countries", 5, 25, 15)
-    col1, col2 = st.columns(2)
+    ctl1, ctl2 = st.columns([3, 1])
+    with ctl1:
+        top_n = st.slider("Top N Countries", 5, 25, 15)
+    with ctl2:
+        export_button(cy_f, "⬇️ Export Filtered CSV", "country_year_filtered.csv")
+    if cy_f.empty:
+        st.info(f"No country totals match these filters. Totals cover {min_yr}–{cat_end}; widen the year range or clear the countries.")
+    col1, col2 = st.columns(2) if not cy_f.empty else (st.empty(), st.empty())
 
-    with col1:
-        all_df = (
-            cy_f.groupby("country", as_index=False)["total_earthquakes"]
-            .sum()
-            .sort_values("total_earthquakes", ascending=False)
-            .head(top_n)
-            .sort_values("total_earthquakes")
+    if not cy_f.empty:
+        with col1:
+            all_df = (
+                cy_f.groupby("country", as_index=False)["total_earthquakes"]
+                .sum()
+                .sort_values("total_earthquakes", ascending=False)
+                .head(top_n)
+                .sort_values("total_earthquakes")
+            )
+            fig_all = px.bar(
+                all_df,
+                x="total_earthquakes",
+                y="country",
+                orientation="h",
+                title=f"Top {top_n} Countries (All Earthquakes — Sensor Density Effect)",
+                labels={"total_earthquakes": "Total Earthquakes", "country": "Country"},
+                color="total_earthquakes",
+                color_continuous_scale="Blues",
+                template="plotly_dark",
+            )
+            fig_all.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+            show(fig_all)
+
+        with col2:
+            sig_df = (
+                cy_f.groupby("country", as_index=False)["strong_earthquakes"]
+                .sum()
+                .sort_values("strong_earthquakes", ascending=False)
+                .head(top_n)
+                .sort_values("strong_earthquakes")
+            )
+            fig_sig = px.bar(
+                sig_df,
+                x="strong_earthquakes",
+                y="country",
+                orientation="h",
+                title=f"Top {top_n} Countries (Magnitude ≥ 4.5 — Ring of Fire)",
+                labels={"strong_earthquakes": "Strong Earthquakes", "country": "Country"},
+                color="strong_earthquakes",
+                color_continuous_scale="Reds",
+                template="plotly_dark",
+            )
+            fig_sig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+            show(fig_sig)
+
+        yr_agg = (
+            cy_f.groupby("year", as_index=False)
+            .agg(earthquakes=(count_col, "sum"), tsunamis=("tsunami_count", "sum"))
+            .sort_values("year")
         )
-        fig_all = px.bar(
-            all_df,
-            x="total_earthquakes",
-            y="country",
-            orientation="h",
-            title=f"Top {top_n} Countries (All Earthquakes — Sensor Density Effect)",
-            labels={"total_earthquakes": "Total Earthquakes", "country": "Country"},
-            color="total_earthquakes",
-            color_continuous_scale="Blues",
+        fig_y = go.Figure()
+        fig_y.add_trace(
+            go.Bar(x=yr_agg["year"], y=yr_agg["earthquakes"], name="Earthquakes", marker_color="#38BDF8", opacity=0.75)
+        )
+        fig_y.add_trace(
+            go.Scatter(
+                x=yr_agg["year"],
+                y=yr_agg["tsunamis"],
+                name="Tsunamis",
+                yaxis="y2",
+                mode="lines+markers",
+                line=dict(color="#F43F5E", width=3),
+            )
+        )
+        fig_y.update_layout(
+            title=f"Annual Earthquake Volume vs. Tsunami Events ({cat_label})",
             template="plotly_dark",
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            yaxis=dict(title="Earthquakes"),
+            yaxis2=dict(title="Tsunamis", overlaying="y", side="right", showgrid=False),
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+            height=380,
         )
-        fig_all.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
-        show(fig_all)
-
-    with col2:
-        sig_df = (
-            cy_f.groupby("country", as_index=False)["strong_earthquakes"]
-            .sum()
-            .sort_values("strong_earthquakes", ascending=False)
-            .head(top_n)
-            .sort_values("strong_earthquakes")
-        )
-        fig_sig = px.bar(
-            sig_df,
-            x="strong_earthquakes",
-            y="country",
-            orientation="h",
-            title=f"Top {top_n} Countries (Magnitude ≥ 4.5 — Ring of Fire)",
-            labels={"strong_earthquakes": "Strong Earthquakes", "country": "Country"},
-            color="strong_earthquakes",
-            color_continuous_scale="Reds",
-            template="plotly_dark",
-        )
-        fig_sig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
-        show(fig_sig)
-
-    yr_agg = (
-        cy_f.groupby("year", as_index=False)
-        .agg(earthquakes=(count_col, "sum"), tsunamis=("tsunami_count", "sum"))
-        .sort_values("year")
-    )
-    fig_y = go.Figure()
-    fig_y.add_trace(
-        go.Bar(x=yr_agg["year"], y=yr_agg["earthquakes"], name="Earthquakes", marker_color="#38BDF8", opacity=0.75)
-    )
-    fig_y.add_trace(
-        go.Scatter(
-            x=yr_agg["year"],
-            y=yr_agg["tsunamis"],
-            name="Tsunamis",
-            yaxis="y2",
-            mode="lines+markers",
-            line=dict(color="#F43F5E", width=3),
-        )
-    )
-    fig_y.update_layout(
-        title="Annual Earthquake Volume vs. Tsunami Events (1990–2026)",
-        template="plotly_dark",
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
-        yaxis=dict(title="Earthquakes"),
-        yaxis2=dict(title="Tsunamis", overlaying="y", side="right", showgrid=False),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-        height=380,
-    )
-    show(fig_y)
+        show(fig_y)
 
     st.subheader("🛡️ Coastal Population Risk & Disaster Preparedness Recommendations")
+    egypt_n = int(country_year.loc[country_year["country"] == "Egypt", "total_earthquakes"].sum())
     pr1, pr2 = st.columns(2)
     with pr1:
-        st.info(
-            "**High-Risk Populated Coastlines:**\n"
-            "- **Pacific Ring of Fire:** Indonesia, Japan, Philippines, Chile, Papua New Guinea, and Alaska / U.S. West Coast.\n"
-            "- **Regional Focus (Egypt):** 363 recorded earthquakes; shallow Gulf of Aqaba & Eastern Mediterranean zones require targeted coastal monitoring."
+        panel(
+            "<h4>High-Risk Populated Coastlines</h4><ul>"
+            "<li><b>Pacific Ring of Fire:</b> Indonesia, Japan, Philippines, Chile, Papua New Guinea, and Alaska / U.S. West Coast.</li>"
+            f"<li><b>Regional Focus (Egypt):</b> {egypt_n:,} recorded earthquakes ({min_yr}–{cat_end}); shallow Gulf of Aqaba "
+            "&amp; Eastern Mediterranean zones require targeted coastal monitoring.</li></ul>",
+            AMBER,
         )
     with pr2:
-        st.success(
-            "**Recommended Preparedness Actions:**\n"
-            "1. Prioritize **early-warning sirens & evacuation routes** along shallow subduction coastlines.\n"
-            "2. Trigger **automated coastal watches** for shallow (`< 70 km`) offshore earthquakes with `Magnitude ≥ 6.5`.\n"
-            "3. Enforce **seismic-resilient building codes** for ports and coastal hospitals in `Mag ≥ 4.5` zones."
+        panel(
+            "<h4>Recommended Preparedness Actions</h4><ol>"
+            "<li>Prioritize <b>early-warning sirens &amp; evacuation routes</b> along shallow subduction coastlines.</li>"
+            "<li>Trigger <b>automated coastal watches</b> for shallow (&lt; 70 km) offshore earthquakes with Magnitude ≥ 6.5.</li>"
+            "<li>Enforce <b>seismic-resilient building codes</b> for ports and coastal hospitals in Mag ≥ 4.5 zones.</li></ol>",
+            GREEN,
         )
 
 # ==============================================================================
@@ -448,9 +570,10 @@ with tab3:
     with mc_left:
         proj_choice = st.radio("Map Projection", ["🌐 3D Globe", "🗺️ Flat Map"], horizontal=True)
     with mc_mid:
-        animate_map = st.toggle("🎬 Animated Time-Lapse (1990–2026)", value=False)
+        animate_map = st.toggle(f"🎬 Animated Time-Lapse ({min_yr}–{map_end})", value=False)
     with mc_right:
-        st.caption("Includes all historical tsunamis, all 363 Egypt quakes & sampled strong quakes (1990–2026).")
+        egypt_map_n = int((map_events["country"] == "Egypt").sum())
+        st.caption(f"Includes all historical tsunamis, all {egypt_map_n:,} Egypt quakes & sampled strong quakes ({min_yr}–{map_end}).")
 
     mf = map_events[map_events["year"].between(year_range[0], year_range[1])].copy()
     if selected_countries:
@@ -462,54 +585,57 @@ with tab3:
     mf["Tsunami"] = mf["tsunami"].map({0: "No Tsunami", 1: "Tsunami"})
     mf["plot_size"] = mf["magnitude"].clip(lower=1.0) ** 1.6
 
-    projection = "orthographic" if "3D" in proj_choice else "natural earth"
+    if mf.empty:
+        st.info("No map events match these filters. Widen the year range, clear the countries or turn off Tsunami Events Only.")
+    else:
+        projection = "orthographic" if "3D" in proj_choice else "natural earth"
 
-    geo_kwargs = dict(
-        lat="latitude",
-        lon="longitude",
-        color="Tsunami",
-        size="plot_size",
-        size_max=16,
-        color_discrete_map={"No Tsunami": "#38BDF8", "Tsunami": "#F43F5E"},
-        hover_name="place",
-        hover_data={"country": True, "magnitude": True, "depth": True, "year": True, "plot_size": False},
-        opacity=0.75,
-        projection=projection,
-        template="plotly_dark",
-        title="Global Seismic Activity & Tsunami Hotspots (1990–2026)",
-    )
-    if animate_map and len(mf) > 0:
-        geo_kwargs["animation_frame"] = "year"
+        geo_kwargs = dict(
+            lat="latitude",
+            lon="longitude",
+            color="Tsunami",
+            size="plot_size",
+            size_max=16,
+            color_discrete_map={"No Tsunami": "#38BDF8", "Tsunami": "#F43F5E"},
+            hover_name="place",
+            hover_data={"country": True, "magnitude": True, "depth": True, "year": True, "plot_size": False},
+            opacity=0.75,
+            projection=projection,
+            template="plotly_dark",
+            title=f"Global Seismic Activity & Tsunami Hotspots ({year_range[0]}–{year_range[1]})",
+        )
+        if animate_map and len(mf) > 0:
+            geo_kwargs["animation_frame"] = "year"
 
-    plot_df = mf
-    if "animation_frame" in geo_kwargs:
-        grid = pd.MultiIndex.from_product(
-            [sorted(mf["year"].unique()), ["No Tsunami", "Tsunami"]], names=["year", "Tsunami"]
-        ).to_frame(index=False).assign(plot_size=0.0)
-        plot_df = pd.concat([grid, mf], ignore_index=True).sort_values("year", kind="stable")
-        geo_kwargs["category_orders"] = {"Tsunami": ["No Tsunami", "Tsunami"]}
+        plot_df = mf
+        if "animation_frame" in geo_kwargs:
+            grid = pd.MultiIndex.from_product(
+                [sorted(mf["year"].unique()), ["No Tsunami", "Tsunami"]], names=["year", "Tsunami"]
+            ).to_frame(index=False).assign(plot_size=0.0)
+            plot_df = pd.concat([grid, mf], ignore_index=True).sort_values("year", kind="stable")
+            geo_kwargs["category_orders"] = {"Tsunami": ["No Tsunami", "Tsunami"]}
 
-    fig_map = px.scatter_geo(plot_df, **geo_kwargs)
-    fig_map.update_geos(
-        showcountries=True,
-        countrycolor="#334155",
-        showcoastlines=True,
-        coastlinecolor="#475569",
-        showland=True,
-        landcolor="#1E293B",
-        showocean=True,
-        oceancolor="#08182F",
-        bgcolor="rgba(0,0,0,0)",
-    )
-    fig_map.update_layout(height=580, margin=dict(l=0, r=0, t=40, b=0), paper_bgcolor="rgba(0,0,0,0)")
-    show(fig_map, 650)
+        fig_map = px.scatter_geo(plot_df, **geo_kwargs)
+        fig_map.update_geos(
+            showcountries=True,
+            countrycolor="#334155",
+            showcoastlines=True,
+            coastlinecolor="#475569",
+            showland=True,
+            landcolor="#1E293B",
+            showocean=True,
+            oceancolor="#08182F",
+            bgcolor="rgba(0,0,0,0)",
+        )
+        fig_map.update_layout(height=580, margin=dict(l=0, r=0, t=40, b=0), legend=dict(orientation="h", y=0, x=0))
+        show(fig_map, 650)
 
-    if len(mf) > 0:
         st.subheader("🔥 Top 10 Strongest Events in Current Filter")
         top10 = mf.sort_values("magnitude", ascending=False).head(10)[
             ["year", "country", "place", "magnitude", "depth", "Tsunami"]
         ]
-        st.dataframe(top10, use_container_width=True, hide_index=True)
+        st.dataframe(top10, width="stretch", hide_index=True)
+        export_button(mf.drop(columns=["plot_size"]), "⬇️ Export Filtered CSV", "map_events_filtered.csv")
 
 # ==============================================================================
 # TAB 4: WHAT-IF TSUNAMI SIMULATOR
@@ -523,7 +649,7 @@ with tab4:
 
     presets = {
         "Custom Input": None,
-        "🇪🇬 Nile Delta Offshore, Egypt (M9.5, Shallow Offshore)": (9.5, 8.0, 31.90, 31.30),
+        "🇪🇬 Nile Delta Offshore, Egypt (M9.5, hypothetical stress test)": (9.5, 8.0, 31.90, 31.30),
         "🇯🇵 2011 Tohoku, Japan (M9.1, Shallow Offshore)": (9.1, 29.0, 38.30, 142.37),
         "🇮🇩 2004 Indian Ocean, Sumatra (M9.1, Shallow Offshore)": (9.1, 30.0, 3.30, 95.98),
         "🇪🇬 1995 Gulf of Aqaba, Egypt (M7.2, Shallow Coastal)": (7.2, 10.0, 28.83, 34.80),
@@ -543,10 +669,12 @@ with tab4:
 
         epicenter_type = classify_epicenter(lat_in, lon_in)
         dist_km = float(nearest_tsunami_km(risk_tree, [lat_in], [lon_in])[0])
-        if epicenter_type == "Offshore":
-            st.info(f"🌊 **Auto-Detected Epicenter:** **Offshore (Ocean/Sea)** — `{dist_km:,.0f} km` from nearest historical USGS tsunami label")
-        else:
-            st.info(f"⛰️ **Auto-Detected Epicenter:** **Inland (Land)** — `{dist_km:,.0f} km` from nearest historical USGS tsunami label")
+        setting = "🌊 Offshore (Ocean/Sea)" if epicenter_type == "Offshore" else "⛰️ Inland (Land)"
+        panel(
+            f"<b>Auto-Detected Epicenter: {setting}</b><br>"
+            f"{dist_km:,.0f} km from the nearest historical USGS tsunami label",
+            CYAN if epicenter_type == "Offshore" else AMBER,
+        )
 
     X_in = pd.DataFrame(
         [{"magnitude": mag_in, "depth": depth_in, "latitude": lat_in, "longitude": lon_in}]
@@ -566,55 +694,21 @@ with tab4:
                 f"ML: {ml_tier} ({prob:.1f}%)",
                 ml_color,
                 f"<b>Catalog ML:</b> P(USGS bulletin) = <b>{prob:.1f}%</b>"
-                + (" (far from Pacific training data)" if dist_km > 500 else ""),
+                + ("<br>⚠️ Little training evidence this far out; read the physics check." if dist_km > 500 else ""),
                 pulse=(ml_tier == "CRITICAL"),
+                stacked=True,
             )
-            fig_gauge_ml = go.Figure(
-                go.Indicator(
-                    mode="gauge+number",
-                    value=prob,
-                    number={"suffix": "%", "font": {"size": 36}},
-                    title={"text": "Catalog ML: P(USGS Bulletin)"},
-                    gauge={
-                        "axis": {"range": [0, 100]},
-                        "bar": {"color": ml_color},
-                        "steps": [
-                            {"range": [0, 5], "color": "rgba(16, 185, 129, 0.2)"},
-                            {"range": [5, 25], "color": "rgba(245, 158, 11, 0.2)"},
-                            {"range": [25, 100], "color": "rgba(244, 63, 94, 0.25)"},
-                        ],
-                    },
-                )
-            )
-            fig_gauge_ml.update_layout(height=230, margin=dict(l=16, r=16, t=42, b=6))
-            show(fig_gauge_ml)
+            gauge(prob, ml_color, "Catalog ML: P(USGS Tsunami Bulletin)", 5, 25)
 
         with res_phys:
             alert(
                 f"PHYSICS: {phys_tier} ({phys_score:.1f}%)",
                 phys_color,
-                f"<b>NOAA/PTWC Rule:</b> {html.escape(phys_reason)}",
+                f"<b>NOAA/PTWC-inspired rule:</b> {html.escape(phys_reason)}",
                 pulse=(phys_tier == "CRITICAL"),
+                stacked=True,
             )
-            fig_gauge_phys = go.Figure(
-                go.Indicator(
-                    mode="gauge+number",
-                    value=phys_score,
-                    number={"suffix": "%", "font": {"size": 36}},
-                    title={"text": "Physics Hazard Index (Heuristic)"},
-                    gauge={
-                        "axis": {"range": [0, 100]},
-                        "bar": {"color": phys_color},
-                        "steps": [
-                            {"range": [0, 30], "color": "rgba(16, 185, 129, 0.2)"},
-                            {"range": [30, 70], "color": "rgba(245, 158, 11, 0.2)"},
-                            {"range": [70, 100], "color": "rgba(244, 63, 94, 0.25)"},
-                        ],
-                    },
-                )
-            )
-            fig_gauge_phys.update_layout(height=230, margin=dict(l=16, r=16, t=42, b=6))
-            show(fig_gauge_phys)
+            gauge(phys_score, phys_color, "Physics Hazard Index (heuristic)", 30, 70)
 
         nasa_layers = get_nasa_layers()
         pin_df = pd.DataFrame({"lat": [lat_in], "lon": [lon_in], "label": [f"Simulated M{mag_in:.1f} ({epicenter_type})"]})
@@ -625,7 +719,7 @@ with tab4:
             hover_name="label",
             center={"lat": lat_in, "lon": lon_in},
             zoom=4,
-            height=230,
+            height=260,
         )
         fig_pin.update_traces(marker=dict(size=16, color="#F43F5E"))
         fig_pin.update_layout(
@@ -647,7 +741,12 @@ with tab5:
         f"AUC-PR: **{model_results.iloc[0]['AUC-PR']}** | "
         f"F1: **{model_results.iloc[0]['F1']}**"
     )
-    st.dataframe(model_results, use_container_width=True, hide_index=True)
+    st.dataframe(model_results, width="stretch", hide_index=True)
+    live_metrics = model_card["metrics"][model_card["winner"]]
+    st.caption(
+        f"This is the Spark MLlib comparison. Live and What-If scores come from a separate scikit-learn "
+        f"{model_card['winner']} model (AUC-PR {live_metrics['AUC-PR']:.3f} on its own {model_card['n_test_rows']:,}-event test set)."
+    )
 
     mc1, mc2 = st.columns(2)
     with mc1:
@@ -682,7 +781,7 @@ with tab5:
             y="Score",
             color="Model",
             barmode="group",
-            title="Overall Metrics (Zoomed: 0.97 – 1.00)",
+            title="Overall Metrics, Weighted F1 (Zoomed: 0.97 – 1.00)",
             template="plotly_dark",
         )
         fig_zoom.update_layout(
@@ -713,6 +812,12 @@ with tab5:
         fig_cm.update_layout(coloraxis_colorbar=dict(tickformat=".0%", title="Row share"))
         fig_cm.update_layout(paper_bgcolor="rgba(0,0,0,0)")
         show(fig_cm)
+        tn, fp, fn, tp = (v for row in cm_mat for v in row)
+        st.caption(
+            f"Recall {tp / (tp + fn):.1%}, precision {tp / (tp + fp):.1%}, tsunami-class F1 {2 * tp / (2 * tp + fp + fn):.3f}. "
+            "The model catches nearly every flagged event at the cost of many false alarms. "
+            "Accuracy and weighted F1 look high mostly because non-tsunami events dominate."
+        )
 
     with mc4:
         fig_fi = px.bar(
