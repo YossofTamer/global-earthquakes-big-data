@@ -1,0 +1,71 @@
+{
+  "winner": "HistGradientBoosting",
+  "target": "USGS tsunami information statement issued (tsunami==1)",
+  "features": [
+    "magnitude",
+    "depth",
+    "latitude",
+    "longitude",
+    "abs_latitude",
+    "is_shallow",
+    "mag_depth_ratio",
+    "mag_sq",
+    "dist_tsunami_zone_km"
+  ],
+  "split": "stratified",
+  "n_train_rows_after_sampling": 41635,
+  "n_test_rows": 664963,
+  "n_test_positives": 356,
+  "metrics": {
+    "RandomForest": {
+      "AUC-ROC": 0.9974978771352295,
+      "AUC-PR": 0.22733344804520886,
+      "Brier": 0.00045572360833830405,
+      "Brier skill vs base rate": 0.14830993741741305
+    },
+    "HistGradientBoosting": {
+      "AUC-ROC": 0.9986347384852244,
+      "AUC-PR": 0.23904453694572156,
+      "Brier": 0.00045338973896288855,
+      "Brier skill vs base rate": 0.15267164551863488
+    }
+  },
+  "sanity_checks": [
+    {
+      "event": "2011 Tohoku, Japan",
+      "prob": 0.14119830216104617,
+      "expected": "0.50-1.00",
+      "status": "WARN"
+    },
+    {
+      "event": "2004 Sumatra",
+      "prob": 0.0039182706510455375,
+      "expected": "0.50-1.00",
+      "status": "WARN"
+    },
+    {
+      "event": "2023 Turkey-Syria",
+      "prob": 0.002069821663374956,
+      "expected": "0.00-0.50",
+      "status": "PASS"
+    },
+    {
+      "event": "Elfin Cove, Alaska M4.2",
+      "prob": 0.2877909395661027,
+      "expected": "0.00-0.90",
+      "status": "PASS"
+    },
+    {
+      "event": "Houston, Alaska M3.7",
+      "prob": 0.05256821153163573,
+      "expected": "0.00-0.10",
+      "status": "PASS"
+    },
+    {
+      "event": "California M2.5",
+      "prob": 6.429383542950602e-07,
+      "expected": "0.00-0.01",
+      "status": "PASS"
+    }
+  ]
+}
