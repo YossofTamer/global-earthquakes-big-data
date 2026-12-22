@@ -1,7 +1,6 @@
 import html
 import json
 import urllib.request
-from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 import plotly.express as px
@@ -185,9 +184,10 @@ def fetch_usgs_feed(url: str):
         props = feat.get("properties", {})
         coords = feat.get("geometry", {}).get("coordinates", [None, None, None])
         mag = props.get("mag")
-        if mag is None or coords[0] is None or coords[1] is None:
+        raw_time = props.get("time")
+        if mag is None or raw_time is None or coords[0] is None or coords[1] is None:
             continue
-        t_utc = pd.to_datetime(props.get("time"), unit="ms", utc=True)
+        t_utc = pd.to_datetime(raw_time, unit="ms", utc=True)
         rows.append(
             {
                 "time_utc": t_utc,
@@ -204,11 +204,10 @@ def fetch_usgs_feed(url: str):
 
 
 def get_nasa_layers():
-    yesterday = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%d")
     return {
         "🛰️ NASA True-Color Satellite (VIIRS)": (
-            f"https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/"
-            f"VIIRS_SNPP_CorrectedReflectance_TrueColor/default/{yesterday}/GoogleMapsCompatible_Level9/{{z}}/{{y}}/{{x}}.jpg"
+            "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/"
+            "VIIRS_SNPP_CorrectedReflectance_TrueColor/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg"
         ),
         "🌊 NASA Ocean Bathymetry & Trenches": (
             "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/"
