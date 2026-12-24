@@ -27,7 +27,7 @@ An end-to-end Big Data project analyzing **3.44M+ global seismic records** using
 ├── train_tsunami_model.py        # Offline training: hard-negative sampling, model comparison, model card
 ├── REPORT.md                     # Project report (Markdown source)
 ├── REPORT.pdf                    # Project report (PDF)
-├── presentation.pptx             # Project Day presentation (13 slides)
+├── presentation.pptx             # Project Day presentation (15 slides, 300-DPI visuals & speaker notes)
 ├── requirements.txt              # Streamlit Cloud dependencies
 ├── data_processed/               # Compact precomputed artifacts used by the dashboard
 │   ├── country_year.parquet
